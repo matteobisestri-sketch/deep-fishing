@@ -24,5 +24,6 @@ Le prove automatiche usano un iPhone simulato e un meteo finto.
 Da fare:
 1. Provarla su iPhone: meteo vero, foto, uso offline, documenti PDF, promemoria nel calendario
 2. Tarare soglie del mare e pescosità (`FISH` in `logic.js`) con le uscite reali; ogni uscita salva la stima di quel momento
-3. Decidere chi aggiorna `avvisi.json` e ogni quanto
-4. Più avanti: uscite condivise, AI dentro l'app, file FIT di Garmin, prova con un Cressi Nepto vero
+3. Raccogliere i file `uscite-xxxx-data.txt` (pagina Uscite, «Manda le uscite») e confrontare catture e stima. Contengono dati di altre persone: NON metterli in questo repo pubblico
+4. Decidere chi aggiorna `avvisi.json` e ogni quanto
+5. Più avanti: uscite condivise, AI dentro l'app, file FIT di Garmin, prova con un Cressi Nepto vero

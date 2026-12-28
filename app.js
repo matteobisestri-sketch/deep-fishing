@@ -215,6 +215,7 @@ async function pageUscite(){
   const file=h('input',{type:'file',accept:'.uddf,.xml',hidden:true,onchange:e=>importUDDF(e.target)});
   view.replaceChildren(h('h1',{},'Le tue uscite'),
     h('div',{className:'row',style:'margin:14px 0'},h('button',{className:'primary',onclick:()=>location.hash='nuova'},'Registra un’uscita'),h('button',{onclick:()=>file.click()},'Importa da orologio')),file,
+    ...(a.length?[h('div',{className:'notice ok'},h('h2',{},'Aiuta a migliorare le stime'),h('p',{},'Manda le tue uscite a chi ti ha passato l’app. Nel file ci sono date, zona, mare, tuffi e catture. Non ci sono nome, luogo preciso, foto, commenti e permessi.'),h('button',{onclick:()=>shareTrips(a)},'Manda le uscite'))]:[]),
     a.length?h('dl',{className:'tiles',style:'margin-bottom:16px'},T('Uscite',a.length),T('Ore di pesca',L.num(m/60)),T('Catture',a.reduce((s,o)=>s+count(o),0)),T('Uscite con catture',a.filter(count).length)):
       h('p',{},'Qui troverai ogni uscita con catture, foto e mare di quel giorno. Più ne registri, più è facile capire quando e dove ti va bene.'),
     ...a.map(o=>h('button',{className:'card',onclick:()=>location.hash='uscita/'+o.id},h('b',{className:'t'},longDay(o.date)),h('div',{},[o.type==='sub'?'Subacquea':'Canna',spotOf(o.spot)?.n||o.place||'Zona da indicare',dur(mins(o))].filter(Boolean).join(', ')),h('div',{className:'dim'},(o.catches||[]).filter(c=>+c.n).map(c=>`${c.n} ${c.sp}`).join(', ')||'Nessuna cattura'))),
@@ -266,7 +267,10 @@ async function pageForm(id){
       const n={...o,photos,pos};for(const k in F)n[k]=F[k].value.trim();
       n.catches=[...list.querySelectorAll('.catch')].map(r=>Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value]))).filter(c=>+c.n>0);
       n.place=n.place||(spotOf(n.spot)?.custom?spotOf(n.spot).n:'');
-      if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){n.sea=null;const fc=n.spot&&ls.get('fc:'+n.spot);if(fc&&n.start){const r=L.merge(fc.wx,fc.sea).rows.find(r=>r.day===n.date&&r.h===+n.start.slice(0,2));if(r&&r.t<=now()&&r.wave_height!=null)n.sea={fish:L.fish(r,n.type,L.merge(fc.wx,fc.sea).rows,L.merge(fc.wx,fc.sea).sun)?.score??null,wave:r.wave_height,period:r.wave_period,gust:r.wind_gusts_10m,wdir:r.wind_direction_10m,temp:r.sea_surface_temperature,press:r.pressure_msl}}}
+      if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){n.sea=null;let fc=n.spot&&ls.get('fc:'+n.spot);
+        const has=f=>f&&f.wx.hourly.time.some(t=>L.day(t)===n.date&&L.hour(t)===+n.start.slice(0,2)),sp=spotOf(n.spot);
+        if(sp&&n.start&&!has(fc)&&L.daysTo(n.date,L.day(now()))<=2){busy++;try{fc=await loading('Cerco il mare di quel giorno…',forecast(sp,true))}catch{}finally{busy--}}
+        if(fc&&n.start){const r=L.merge(fc.wx,fc.sea).rows.find(r=>r.day===n.date&&r.h===+n.start.slice(0,2));if(r&&r.t<=now()&&r.wave_height!=null)n.sea={fish:L.fish(r,n.type,L.merge(fc.wx,fc.sea).rows,L.merge(fc.wx,fc.sea).sun)?.score??null,wave:r.wave_height,period:r.wave_period,gust:r.wind_gusts_10m,wdir:r.wind_direction_10m,temp:r.sea_surface_temperature,press:r.pressure_msl}}}
       try{await trips.put(n);dirty=false;leave=null;location.hash='uscita/'+n.id;toast('Uscita salvata.')}catch{toast('Non riesco a salvare: lo spazio potrebbe essere finito. Togli qualche foto e riprova.')}}},
     I('date','Giorno',h('input',{type:'date',required:true,max:L.day(now()),value:o.date})),
     h('div',{className:'two'},I('start','Inizio',h('input',{type:'time',value:o.start||''})),I('end','Fine',h('input',{type:'time',value:o.end||''}))),
@@ -338,6 +342,13 @@ function permitNudge(){
   const v=ls.get('permits',{}),t=L.day(now()),bad=wanted().map(d=>[d,L.permitState(d,v[d.id],t)]).filter(x=>x[1].lv);
   return bad.length?h('a',{href:'#permessi',className:'card nudge'},h('b',{},'Permessi da sistemare'),...bad.map(([d,s])=>h('div',{className:s.lv===2?'warn':''},`${d.n}: ${s.t.toLowerCase()}`))):null;
 }
+/* Uscite per tarare le stime: solo i campi elencati, mai nome, luogo preciso, foto, commenti o documenti */
+async function shareTrips(a){
+  let who=ls.get('who');if(!who){who=uid();ls.set('who',who)}
+  const keep=['id','date','start','end','type','spot','vis','gear','catches','sea','dips','wn','wmax','wlong'];
+  const list=a.map(o=>({...Object.fromEntries(keep.filter(k=>o[k]!=null&&o[k]!=='').map(k=>[k,o[k]])),at:(z=>z&&[z.lat,z.lon])(spotOf(o.spot))}));
+  await giveFile(new File([JSON.stringify({app:'deepfishing',kind:'uscite',v:1,who,trips:list})],`uscite-${who.slice(-4)}-${L.day(now())}.txt`,{type:'text/plain'}));
+}
 async function giveFile(f){
   if(navigator.canShare?.({files:[f]})&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({files:[f]});return}catch(e){if(e.name==='AbortError')return}}
   const u=URL.createObjectURL(f);h('a',{href:u,download:f.name}).click();setTimeout(()=>URL.revokeObjectURL(u),60000);
@@ -400,7 +411,7 @@ async function backup(){
 async function restore(inp){
   const f=inp.files[0];inp.value='';if(!f)return;
   try{
-    const d=JSON.parse(await f.text());if(d.app!=='deepfishing'||!Array.isArray(d.trips))throw 0;
+    const d=JSON.parse(await f.text());if(d.app!=='deepfishing'||d.kind||!Array.isArray(d.trips))throw 0;
     const good=d.trips.filter(t=>t&&typeof t.id==='string'&&/^[a-z0-9]+$/.test(t.id)&&/^\d{4}-\d\d-\d\d$/.test(t.date));
     if(!confirm(`Ripristinare ${good.length} uscite e il profilo? Le uscite già presenti in entrambe le copie verranno sostituite.`))return;
     for(const t of good)await trips.put({...t,catches:Array.isArray(t.catches)?t.catches:[],dips:Array.isArray(t.dips)?t.dips:undefined,photos:(Array.isArray(t.photos)?t.photos:[]).filter(p=>typeof p==='string'&&p.startsWith('data:image/'))});
