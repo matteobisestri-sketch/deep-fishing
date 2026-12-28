@@ -246,7 +246,7 @@ function meHead(a,tab){
   return[h('div',{className:'cover-me',style:'background:'+tinta()},h('a',{className:'btn',href:'#dati'},'Modifica profilo')),
     h('div',{className:'me'},face(ls.get('avatar'),p.name,'big'),h('div',{},h('h1',{},p.name),p.motto&&h('p',{className:'motto'},p.motto),h('p',{className:'dim'},spotOf(p.zone).n))),
     h('dl',{className:'nums'},T('Uscite',a.length),T('Catture',a.reduce((s,o)=>s+count(o),0)),T('Ore di pesca',L.num(a.reduce((s,o)=>s+(mins(o)||0),0)/60,0))),
-    h('nav',{className:'tabs','aria-label':'Profilo'},[['profilo','Pescate'],['permessi','Permessi']].map(([k,n])=>h('a',{href:'#'+k,'aria-current':k===tab?'page':null},n,k==='permessi'&&bad>0&&h('i',{'aria-label':`${bad} da sistemare`},bad))))];
+    h('nav',{className:'tabs','aria-label':'Profilo'},[['profilo','Pescate'],['permessi','Permessi'],['apnea','Consigli']].map(([k,n])=>h('a',{href:'#'+k,'aria-current':k===tab?'page':null},n,k==='permessi'&&bad>0&&h('i',{'aria-label':`${bad} da sistemare`},bad))))];
 }
 async function pageMe(){
   if(!ready())return pageProfilo();
@@ -357,10 +357,11 @@ async function pageUscita(id){
 }
 
 /* ---------- APNEA ---------- */
-function pageApnea(){
+async function pageApnea(){
+  const all=await trips.all();if(cur()!=='apnea')return;
   const res=h('p',{style:'font:400 22px var(--num)'}),ul=(...x)=>h('ul',{className:'plain'},x.map(y=>h('li',{},y)));
   const calc=v=>res.textContent=`Tuffo di ${L.mmss(v)}, recupero di almeno ${L.mmss(v*2)}`;calc(60);
-  view.replaceChildren(h('h1',{},'Migliorare l’apnea'),h('p',{},'Consigli di base scritti da non esperti. Non sostituiscono un corso con istruttore né il parere medico.'),
+  view.replaceChildren(...meHead(all,'apnea'),h('h2',{style:'margin-top:0'},'Migliorare l’apnea'),h('p',{},'Consigli di base scritti da non esperti. Non sostituiscono un corso con istruttore né il parere medico.'),
     h('div',{className:'ban'},h('h3',{},'Prima di tutto'),ul('Mai da soli: uno scende, l’altro resta in superficie e guarda, anche dopo l’emersione.','Mai iperventilare: non aggiunge ossigeno utile e nasconde il segnale che ti dice di respirare.','Recupera almeno il doppio del tempo del tuffo, di più se scendi profondo.','Niente prove di apnea in acqua da soli, nemmeno in piscina o in vasca.','Fermati con freddo, stanchezza, mal d’orecchi, vertigini o formicolii.')),
     h('h2',{},'Quanto recuperare'),h('label',{},'Durata del tuffo',h('input',{type:'range',min:15,max:180,step:5,value:60,oninput:e=>calc(+e.target.value)})),res,h('p',{className:'dim small'},'È il minimo, non un obiettivo. Se senti ancora affanno, aspetta.'),
     h('h2',{},'Una settimana tipo'),ul('Due o tre volte: 30–40 minuti di cardio leggero, a un ritmo in cui riesci a parlare. Nuoto, bici, camminata o corsa.','Una volta: nuoto tranquillo con le pinne, curando la pinneggiata ampia e lenta.','Due volte: 15 minuti di mobilità per torace, spalle, anche e caviglie.','Quasi ogni giorno: 5–10 minuti di respirazione calma con la pancia, seduto o sdraiato, senza trattenere il fiato a lungo.','Almeno un giorno di riposo completo.'),
@@ -489,7 +490,7 @@ async function go(){dots();
   $('#tell').open&&$('#tell').close();
   if(leave&&location.hash!==last){if(!leave()){history.replaceState(null,'',last||'#mare');return}leave=null}
   if(cur()==='uscite'||!ready()&&cur()!=='profilo')history.replaceState(null,'','#profilo');bar.hidden=!ready();
-  last=location.hash;const[k,id]=parts(),tab=['modifica','uscita','dati','permessi'].includes(k)?'profilo':P[k]?k:'mare';
+  last=location.hash;const[k,id]=parts(),tab=['modifica','uscita','dati','permessi','apnea'].includes(k)?'profilo':P[k]?k:'mare';
   document.querySelectorAll('#bar a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   view.dataset.page='';scrollTo(0,0);
   try{await (P[k]||P.mare)(id)}catch(e){console.error(e);view.replaceChildren(h('h1',{},'Qualcosa non va'),h('p',{},'Non riesco ad aprire questa pagina. Se stai usando la navigazione privata, prova in una finestra normale.'),h('button',{onclick:go},'Riprova'))}
