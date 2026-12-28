@@ -500,4 +500,4 @@ document.addEventListener('gsync',async()=>{const e=$('#gst');if(!e||cur()!=='us
 addEventListener('online',()=>G.sync());
 addEventListener('hashchange',go);go();G.sync();avvisi();dots();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;G.sync();if(cur()==='mare')pageMare()});
-if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
