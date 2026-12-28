@@ -290,6 +290,12 @@ const mapLink=p=>A(`https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${p[0]},${p[1]}
 const ANYFISH='Nessuno in particolare',WANT=()=>[...L.FISH.map(f=>f.n),...Object.keys(L.SPECIES).filter(s=>s!=='Altro'&&!s.startsWith('Sarago')&&!L.FISH.some(f=>f.n===s)).sort(),'Altro'];
 const SEEN=[['','Non saprei'],['no','No, nessuno'],['pochi','Sì, pochi'],['tanti','Sì, tanti']];
 const wantText=o=>!o.target?'':o.target===ANYFISH?'Nessun pesce cercato in particolare':`Pesce cercato: ${o.target.toLowerCase()}${{no:', non visto',pochi:', visti pochi',tanti:', visti tanti'}[o.seen]||''}`;
+// Nome scritto a mano: maiuscola iniziale, e se è un pesce della lista usa quel nome, così i conti tornano
+const fishName=(t,list)=>{t=t.trim().replace(/\s+/g,' ').slice(0,40);const l=t.toLowerCase();return!t?'Altro':l==='branzino'?'Spigola':list.find(x=>x.toLowerCase()===l)||t[0].toUpperCase()+t.slice(1).toLowerCase()};
+function other(sel,val,list){ // casella che compare scegliendo «Altro»
+  const own=val&&!list.includes(val)&&val!==ANYFISH,inp=h('input',{value:own?val:'',maxLength:40,autocomplete:'off',placeholder:'Es. Tanuta'}),el=h('label',{},'Nome del pesce',inp),show=()=>{el.hidden=sel.value!=='Altro'};
+  if(own)sel.value='Altro';sel.addEventListener('change',()=>{show();if(!el.hidden)inp.focus()});show();return{el,get:()=>sel.value==='Altro'?fishName(inp.value,list):sel.value};
+}
 async function pageForm(id){
   const old=id?await trips.get(id):null;if(id&&!old){location.hash='profilo';return}
   if(cur()!==(id?'modifica':'nuova'))return;
@@ -299,22 +305,22 @@ async function pageForm(id){
   const photos=[...(o.photos||[])],F={};let dirty=false,busy=0;
   const I=(k,label,el)=>{F[k]=el;return h('label',{},label,el)};
   const list=h('div'),ph=h('div',{className:'photos'});
-  const addCatch=(c={sp:'Spigola',n:1,kg:'',cm:''})=>{const row=h('fieldset',{className:'catch'},h('legend',{},'Cattura'),
-      h('label',{},'Specie',h('select',{name:'sp'},Object.keys(L.SPECIES).map(s=>opt(s,s,c.sp)))),
+  const addCatch=(c={sp:'Spigola',n:1,kg:'',cm:''})=>{const all=Object.keys(L.SPECIES),sp=h('select',{name:'sp'},all.map(s=>opt(s,s,c.sp))),ot=other(sp,c.sp,all),row=h('fieldset',{className:'catch'},h('legend',{},'Cattura'),
+      h('label',{},'Specie',sp),ot.el,
       h('div',{className:'two'},h('label',{},'Quanti',h('input',{name:'n',type:'number',inputMode:'numeric',min:1,step:1,value:c.n})),h('label',{},'Peso totale, kg',h('input',{name:'kg',type:'number',inputMode:'decimal',min:0,step:'any',value:c.kg}))),
       h('label',{},'Lunghezza del più piccolo, cm',h('input',{name:'cm',type:'number',inputMode:'decimal',min:0,step:'any',value:c.cm})),
-      h('button',{type:'button',className:'danger',onclick:()=>{row.remove();dirty=true}},'Togli questa cattura'));list.append(row)};
+      h('button',{type:'button',className:'danger',onclick:()=>{row.remove();dirty=true}},'Togli questa cattura'));row.sp=ot.get;list.append(row)};
   const drawPh=()=>ph.replaceChildren(...photos.map((p,i)=>h('div',{},h('img',{src:p,alt:'Foto '+(i+1)}),h('button',{type:'button',onclick:()=>{photos.splice(i,1);dirty=true;drawPh()}},'Togli'))));
   (o.catches||[]).forEach(addCatch);drawPh();
   let pos=o.pos||null;const gpsTxt=h('span',{role:'status',className:'small'}),drawPos=()=>gpsTxt.replaceChildren(...(pos?[mapLink(pos),' ',h('button',{type:'button',onclick:()=>{pos=null;dirty=true;drawPos()}},'Togli')]:[]));
   const gpsBtn=h('button',{type:'button',onclick:()=>{if(!navigator.geolocation)return toast('Questo telefono non dà la posizione.');gpsTxt.textContent='Cerco la posizione…';
     navigator.geolocation.getCurrentPosition(g=>{pos=[+g.coords.latitude.toFixed(5),+g.coords.longitude.toFixed(5)];dirty=true;drawPos()},()=>{drawPos();toast('Posizione non disponibile. Controlla i permessi di Safari o scrivi il luogo a mano.')},{enableHighAccuracy:true,timeout:15000})}},'Usa la mia posizione');drawPos();
-  const showSeen=()=>{seenL.hidden=!target.value||target.value===ANYFISH},target=h('select',{onchange:showSeen},opt('','Scegli',o.target||''),opt(ANYFISH,ANYFISH,o.target),WANT().map(x=>opt(x,x,o.target))),seenL=I('seen','Ne hai visti in acqua, anche senza prenderli?',h('select',{},SEEN.map(([k,t])=>opt(k,t,o.seen||''))));showSeen();
+  const showSeen=()=>{seenL.hidden=!target.value||target.value===ANYFISH},target=h('select',{onchange:showSeen},opt('','Scegli',o.target||''),opt(ANYFISH,ANYFISH,o.target),WANT().map(x=>opt(x,x,o.target))),seenL=I('seen','Ne hai visti in acqua, anche senza prenderli?',h('select',{},SEEN.map(([k,t])=>opt(k,t,o.seen||'')))),tOther=other(target,o.target,WANT());showSeen();
   const form=h('form',{oninput:()=>dirty=true,onsubmit:async e=>{e.preventDefault();if(busy)return toast('Un momento, sto ancora lavorando.');
       if(G.group()&&level.value==='foto'&&!photos.length)return toast('Per condividere solo la foto, aggiungine una.');
       const n={...o,photos,pos};for(const k in F)n[k]=F[k].value.trim();
-      n.catches=[...list.querySelectorAll('.catch')].map(r=>Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value]))).filter(c=>+c.n>0);
-      if(!n.target||n.target===ANYFISH)n.seen='';
+      n.catches=[...list.querySelectorAll('.catch')].map(r=>({...Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value])),sp:r.sp()})).filter(c=>+c.n>0);
+      n.target=tOther.get();if(!n.target||n.target===ANYFISH)n.seen='';
       n.place=n.place||(spotOf(n.spot)?.custom?spotOf(n.spot).n:'');
       if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){busy++;try{n.sea=await seaAt(spotOf(n.spot),n)}finally{busy--}}
       const ago=L.daysTo(n.date,L.day(now()));if(!old)n.late=ago>2?ago:null;n.mod=Date.now();if(G.group()){const v=level.value;n.share=v!=='no';n.only=v==='foto';n.open=v==='tutto'}
@@ -324,7 +330,7 @@ async function pageForm(id){
     h('p',{className:'dim small'},'Puoi registrare anche pescate vecchie. Metti almeno l’ora indicativa: serve a recuperare il mare di quel giorno.'),
     I('type','Tipo di pesca',h('select',{},opt('sub','Subacquea',o.type),opt('canna','Canna',o.type))),
     I('spot','Zona',h('select',{},opt('','Altra zona',o.spot),h('optgroup',{label:'Le tue zone'},homeSpots().map(s=>opt(s.id,s.n,o.spot))),zoneOpts(homeSpots().some(s=>s.id===o.spot)?null:o.spot))),
-    I('target','Che pesce cercavi? (facoltativo)',target),seenL,
+    I('target','Che pesce cercavi? (facoltativo)',target),tOther.el,seenL,
     I('place','Luogo preciso',h('input',{value:o.place||'',maxLength:80,autocomplete:'off',placeholder:'Es. scogli a destra della spiaggia'})),
     h('div',{className:'row'},gpsBtn,gpsTxt),
     I('vis','Visibilità in acqua, metri',h('input',{type:'number',inputMode:'decimal',min:0,step:'any',value:o.vis||''})),
