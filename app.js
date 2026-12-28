@@ -58,25 +58,25 @@ const FONTI=[['Ordinanze della Guardia Costiera','https://www.guardiacostiera.go
 let avv=null;
 async function avvisi(){try{const r=await fetch('avvisi.json',{cache:'no-cache'});if(r.ok){avv=await r.json();dots()}}catch{}return avv}
 function askAI(spot,day){
-  const q=`Cerca sul web le restrizioni alla pesca sportiva in mare (subacquea e con la canna) valide il ${dmy(day)} nella zona di ${spot.n} (Liguria o Italia, coordinate ${spot.lat}, ${spot.lon}).
+  const q=`Sto per andare a pescare in mare (sportiva, in apnea o con la canna) il ${dmy(day)} nella zona di ${spot.n} (coordinate ${spot.lat}, ${spot.lon}). Cerca sul web se ci sono restrizioni valide quel giorno.
 Controlla: ordinanze della Capitaneria di porto competente (guardiacostiera.gov.it/portale/ordinanze/elenco), avvisi ai naviganti, sito del comune e dei comuni vicini, eventuali aree marine protette e parchi, notizie locali recenti.
-Rispondi in italiano semplice: 1) divieti temporanei attivi quel giorno, con orari, area esatta e link al documento; 2) divieti fissi della zona; 3) che cosa non sei riuscito a verificare. Se un’ordinanza vecchia potrebbe essere già finita, controllalo. Non dire che non ci sono restrizioni se non hai potuto leggere le fonti ufficiali.`;
+Rispondi in italiano semplice e breve. Prima riga: "Restrizioni trovate", "Nessuna restrizione temporanea trovata" oppure "Non sono riuscito a verificare". Poi: 1) divieti temporanei di quel giorno, con orari, area esatta e link al documento; 2) divieti fissi della zona; 3) quali fonti ufficiali non hai potuto leggere. Se un’ordinanza vecchia potrebbe essere già finita, controllalo. Non scrivere che non ci sono restrizioni se non hai potuto leggere le fonti ufficiali.`;
+  ls.set('verif',{spot:spot.id,day,at:Date.now()});
   navigator.clipboard?.writeText(q).then(()=>toast('Domanda copiata. Se la chat si apre vuota, incollala.')).catch(()=>{});
   open('https://claude.ai/new?q='+encodeURIComponent(q),'_blank','noopener');
 }
 const hits=(x,spot)=>!loose(spot)&&(x.spots.includes(spot.id)||spot.id==='laspezia');
-function boxAvvisi(spot,day){
-  const box=h('section',{className:'notice'});
-  const draw=a=>{
-    const today=L.day(now()),free=loose(spot),hit=a&&!free?a.items.filter(x=>x.from<=day&&x.to>=day&&hits(x,spot)):[],age=a?L.daysTo(a.checked,today):99,when=day===today?'oggi':'il '+dmy(day);
-    const T=hit.length?'Attenzione: restrizioni '+when:free||!a?'Restrizioni da controllare':age>2?'Restrizioni: controllo da rifare':'Nessuna restrizione particolare trovata per '+(day===today?'oggi':'il '+dmy(day));
-    box.className='notice '+(hit.length?'no':free||!a||age>2||a.partial?'mid':'ok');
-    box.replaceChildren(...[h('h2',{},T),
-      ...hit.map(x=>h('div',{},h('h3',{},x.title+', '+x.hours),h('p',{},x.text),h('p',{className:'small'},A(x.url,x.source)))),
-      free?h('p',{},'Per questa zona non ho raccolto divieti. Verifica se c’è un’area marina protetta e se ci sono ordinanze.'):!a?h('p',{},'Non riesco a leggere gli avvisi salvati.'):h('p',{className:'small'},`Ultimo controllo: ${dmy(a.checked)}. `+(age>2?'È passato troppo tempo per dire che la zona è libera. ':'')+(a.partial||'')),
-      h('p',{},h('b',{},'Prima di partire guarda sempre le restrizioni.'),' Un’ordinanza può uscire all’ultimo.'),
-      h('div',{className:'row'},h('button',{onclick:()=>askAI(spot,day)},'Fai controllare all’AI'),A(FONTI[0][1],'Ordinanze ufficiali'))].filter(Boolean))};
-  draw(avv);avvisi().then(a=>{if(box.isConnected||!avv)draw(a)});return box;
+// La verifica la chiede chi va a pescare. avvisi.json serve solo per restrizioni già note, finché non scadono.
+function boxVerifica(spot){
+  const today=L.day(now()),tom=L.addDays(today,1);if(st.rday!==tom)st.rday=today;
+  const box=h('section',{className:'notice'}),known=h('div'),v=ls.get('verif'),d=st.rday,same=v&&v.spot===spot.id&&v.day===d;
+  const draw=a=>known.replaceChildren(...(a?a.items.filter(x=>x.to>=today&&hits(x,spot)):[]).map(x=>h('section',{className:'notice no'},h('h2',{},'Già segnalata: '+(x.from===x.to?dmy(x.from):`dal ${dmy(x.from)} al ${dmy(x.to)}`)),h('h3',{},x.title+', '+x.hours),h('p',{},x.text),h('p',{className:'small'},A(x.url,x.source)))));
+  box.append(h('h2',{},'Vai a pescare?'),h('p',{},'Le ordinanze possono uscire all’ultimo: verifica la mattina stessa, prima di partire.'),
+    h('div',{className:'seg',role:'group','aria-label':'Giorno'},[[today,'Oggi'],[tom,'Domani']].map(([k,n])=>h('button',{'aria-pressed':String(k===d),onclick:()=>{st.rday=k;pageRegole()}},n))),
+    h('button',{className:'primary',onclick:()=>{askAI(spot,d);pageRegole()}},'Verifica restrizioni'),
+    h('p',{className:'small dim',style:'margin:10px 0 0'},same?`Verifica aperta ${L.day(v.at/1000)===today?'oggi':'ieri'} alle ${L.hm(v.at/1000)} per ${spot.n}. Conta la risposta che hai letto lì.`:`Per ${spot.n}. Si apre Claude con la domanda già scritta: premi invio e leggi la risposta. Serve un account.`),
+    h('p',{style:'margin:10px 0 0'},'Senza account: ',A(FONTI[0][1],'ordinanze ufficiali')));
+  draw(avv);avvisi().then(draw);return h('div',{},box,known);
 }
 
 /* ---------- archivio sul telefono ---------- */
@@ -366,12 +366,11 @@ function pageApnea(){
 /* ---------- REGOLE ---------- */
 function pageRegole(){
   const ul=(...x)=>h('ul',{className:'plain'},x.map(y=>h('li',{},y))),spot=spotOf(st.spot);
-  const y=scrollY,same=view.dataset.page==='regole',today=L.day(now());if(!st.rday||st.rday<today)st.rday=today;
-  view.replaceChildren(h('h1',{},'Regole'),h('p',{},'Un promemoria raccolto a dicembre 2026. Le regole cambiano: prima di uscire controlla le fonti e le ordinanze della Capitaneria.'),
-    ...chips(),h('div',{className:'scroll',role:'group','aria-label':'Giorno'},[0,1,2,3,4,5,6].map(i=>{const d=L.addDays(today,i),x=new Date(d+'T12:00:00');return h('button',{className:'day','aria-pressed':String(d===st.rday),onclick:()=>{st.rday=d;pageRegole()}},i?x.toLocaleDateString('it-IT',{weekday:'short'}):'Oggi',h('b',{},x.getDate()))})),
-    spot.ban?h('div',{className:'ban'},h('h3',{},'Zona con divieti'),h('p',{style:'margin:0'},spot.ban)):'',
-    boxAvvisi(spot,st.rday),h('p',{className:'small dim'},`Il controllo riguarda ${spot.n}. Il tasto apre Claude in un’altra pagina con la domanda già scritta: serve un account.`),
-    h('h2',{},'Dove controllare'),h('ul',{className:'plain'},FONTI.map(([n,u])=>h('li',{},A(u,n)))),h('h2',{},'Aree protette'),
+  const y=scrollY,same=view.dataset.page==='regole';
+  view.replaceChildren(h('h1',{},'Regole'),
+    ...chips(),boxVerifica(spot),
+    spot.ban?h('div',{className:'ban'},h('h3',{},'Zona con divieti fissi'),h('p',{style:'margin:0'},spot.ban)):loose(spot)?h('p',{},'Per questa zona non ho raccolto i divieti fissi: chiedili con la verifica.'):'',
+    h('h2',{},'Dove controllare'),h('ul',{className:'plain'},FONTI.map(([n,u])=>h('li',{},A(u,n)))),h('h2',{},'Regole che valgono sempre'),h('p',{},'Un promemoria raccolto a dicembre 2026. Possono cambiare: in caso di dubbio contano le fonti ufficiali.'),h('h2',{},'Aree protette'),
     h('div',{className:'ban'},h('h3',{},'Cinque Terre'),ul('Pesca subacquea vietata in tutta l’Area Marina Protetta.','Con la canna serve l’autorizzazione. Chi non è residente può pescare solo da terra e solo in zona C.','Limite 2026 con autorizzazione: 2 kg a persona o 3 kg per barca. Per il 2027 controlla il nuovo disciplinare.','Per “residenti” si intende Riomaggiore, Vernazza, Monterosso e Levanto.'),h('p',{style:'margin-top:8px'},A('https://www.parconazionale5terre.it/pagina.php?id=334','Domande frequenti del Parco'))),
     h('div',{className:'ban'},h('h3',{},'Porto Venere, Palmaria, Tino e Tinetto'),ul('Nell’Area di Tutela Marina la pesca subacquea è vietata. Le deroghe sono solo per residenti nel Comune di Porto Venere, con autorizzazione e in un tratto preciso.','Con la canna: da terra solo sulla Palmaria, massimo due attrezzi e 2 kg a persona, con autorizzazione.','Vietati cernie, corvine, musdee e crostacei.'),h('p',{style:'margin-top:8px'},A('http://www.parconaturaleportovenere.it/wp-content/uploads/2016/08/Delibera-Regolamento-2013.pdf','Regolamento del 2013'),': verifica se è stato aggiornato.')),
     h('h2',{},'Pesca subacquea'),ul('Solo in apnea e solo dall’alba al tramonto.','Bandiera rossa con diagonale bianca, e tu entro 50 metri dalla bandiera.','Almeno 500 metri dalle spiagge frequentate da bagnanti.','Almeno 100 metri da navi ancorate, impianti di pesca e reti da posta. Mai nelle zone di transito dei porti.','Fucile carico solo in immersione.','Niente crostacei e molluschi, tranne polpi, seppie e calamari.'),
