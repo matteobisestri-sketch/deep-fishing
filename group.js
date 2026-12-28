@@ -47,7 +47,7 @@ const G=(()=>{
     while(running)await running.catch(()=>{});
     const g=group(),me=auth().uid,w=(await list(`/groups/${g.id}/trips`)).filter(t=>t.id.startsWith(me+'_')).flatMap(t=>gone(g.id,t.id));
     for(let i=0;i<w.length;i+=200)await commit(w.slice(i,i+200));
-    await commit([del(`/groups/${g.id}/members/${me}`)]);
+    await commit([del(`/groups/${g.id}/photos/${me}_avatar`),del(`/groups/${g.id}/members/${me}`)]);
     for(const o of await trips.all())if(o.sent||o.share){delete o.sent;delete o.share;await trips.put(o)}
     ['group','gfeed','gdel'].forEach(k=>localStorage.removeItem(k));
   }
@@ -77,6 +77,7 @@ const G=(()=>{
   async function work(){
     const g=group();if(!g)return;await token();const me=auth().uid;
     if(g.me!==myName()){await commit([put(`/groups/${g.id}/members/${me}`,{name:myName()})]);ls.set('group',{...g,me:myName()})}
+    const av=ls.get('avatar'),at=ls.get('avatarAt',0);if((g.av||0)!==at){await commit([av?put(`/groups/${g.id}/photos/${me}_avatar`,{img:av}):del(`/groups/${g.id}/photos/${me}_avatar`)]);ls.set('group',{...ls.get('group'),av:at})}
     for(const id of ls.get('gdel',[])){await commit(gone(g.id,`${me}_${id}`));ls.set('gdel',ls.get('gdel',[]).filter(x=>x!==id))}
     for(const o of await trips.all()){
       const key=`${me}_${o.id}`,m=mark(o);
@@ -108,13 +109,14 @@ const G=(()=>{
       if(group()?.id===g.id)ls.set('gfeed',f);return f}
     catch(e){const f=ls.get('gfeed');if(e.code==='offline'&&f&&f.id===g.id)return{...f,stale:true};throw e}
   }
-  const pics=new Map(),photo=(t,i)=>{const k=t+'_'+i;if(!pics.has(k))pics.set(k,api(`/groups/${group().id}/photos/${k}`).then(d=>{const p=val(d).img;return/^data:image\/(jpeg|png|webp);base64,/.test(p)?p:null}).catch(()=>{pics.delete(k);return null}));return pics.get(k)};
+  const pics=new Map(),photo=(t,i)=>{const k=t+'_'+i;if(!pics.has(k))pics.set(k,api(`/groups/${group().id}/photos/${k}`).then(d=>{const p=val(d).img;return/^data:image\/(jpeg|png|webp);base64,/.test(p)?p:null}).catch(e=>{if(e.code!==404)pics.delete(k);return null}));return pics.get(k)};
   return{on,group,auth,create,join,leaveGroup,sync,removed,feed,photo,pretty,mark,clean,state:()=>state};
 })();
 
 /* ---------- pagina Gruppo ---------- */
 const catchText=o=>(o.catches||[]).filter(c=>+c.n).map(c=>`${c.n} ${c.sp}`).join(', ')||'Nessuna cattura';
 const gErr=e=>e.code==='offline'?'Serve la connessione. Riprova quando c’è segnale.':e.code===404?'Non trovo questo gruppo. Controlla il codice.':e.code===403?'Non hai accesso a questo gruppo. Entra di nuovo con il codice.':e.code===429?'Troppe richieste per oggi. Riprova più tardi.':'Il gruppo non risponde. Riprova tra poco.';
+function gFace(u,name){const e=face(u===G.auth()?.uid?ls.get('avatar'):null,name,'mini');if(u!==G.auth()?.uid)G.photo(u,'avatar').then(p=>p&&e.replaceChildren(h('img',{src:p,alt:''})));return e}
 async function pageGruppo(sub){
   if(!G.on()){location.hash='mare';return}
   const g=G.group();if(!g)return gStart(sub);
@@ -132,7 +134,7 @@ async function pageGruppo(sub){
     rest.length>0&&h('div',{className:'notice ok'},h('h2',{},rest.length===1?'Hai un’uscita non condivisa':`Hai ${rest.length} uscite non condivise`),h('p',{},'Il gruppo vedrà tutto tranne luogo preciso e commenti.'),h('button',{onclick:async()=>{for(const o of rest){o.share=true;await trips.put(o)}await loading('Carico le uscite…',G.sync());if(G.state())toast(G.state()==='offline'?'Partiranno appena c’è rete.':'Non riesco a caricarle ora. Riprovo più tardi.');go()}},rest.length===1?'Condividila':'Condividile tutte')),
     f.trips.length>0?h('dl',{className:'tiles',style:'margin-bottom:16px'},T('Uscite',full.length),T('Con catture',full.filter(count).length),T('A vuoto',full.filter(o=>!count(o)).length),T('Con dati del mare',full.filter(o=>o.sea).length)):h('p',{},'Ancora nessuna pescata. Registrate anche quelle passate e quelle a vuoto: servono tutte.'),
     ...f.trips.map((o,i)=>{const box=h('span');if(o.np&&i<12)G.photo(o.id,0).then(p=>p&&box.append(h('img',{src:p,alt:'',className:'cover'})));
-      return h('button',{className:'card post',onclick:()=>location.hash='gruppo/'+o.id},h('b',{className:'t'},o.uid===me?'Tu':who(o.uid)),box,o.only?h('div',{className:'dim'},'Condivisa '+dmy(o.date)):[h('div',{},h('b',{},catchText(o))),h('div',{},[longDay(o.date),o.zone].filter(Boolean).join(', ')),h('div',{className:'dim'},[o.type==='sub'?'Subacquea':'Canna',o.sea&&`onda ${L.num(o.sea.wave)} m`,o.np>0&&(o.np===1?'1 foto':o.np+' foto')].filter(Boolean).join(', '))])}),
+      return h('button',{className:'card post',onclick:()=>location.hash='gruppo/'+o.id},h('b',{className:'t who'},gFace(o.uid,o.uid===me?prof().name:who(o.uid)),o.uid===me?'Tu':who(o.uid)),box,o.only?h('div',{className:'dim'},'Condivisa '+dmy(o.date)):[h('div',{},h('b',{},catchText(o))),h('div',{},[longDay(o.date),o.zone].filter(Boolean).join(', ')),h('div',{className:'dim'},[o.type==='sub'?'Subacquea':'Canna',o.sea&&`onda ${L.num(o.sea.wave)} m`,o.np>0&&(o.np===1?'1 foto':o.np+' foto')].filter(Boolean).join(', '))])}),
     h('details',{},h('summary',{},'Gestisci il gruppo'),h('p',{},'Il file per le analisi serve a migliorare le stime. Non contiene nomi, foto, luoghi precisi e commenti.'),
       h('div',{className:'row'},h('button',{onclick:()=>gExport(f)},'Prepara il file per le analisi'),h('button',{className:'danger',onclick:async()=>{if(!confirm('Uscire dal gruppo? Le tue pescate verranno tolte dal gruppo, ma resteranno su questo telefono.'))return;try{await loading('Esco dal gruppo…',G.leaveGroup());toast('Hai lasciato il gruppo.');go()}catch(e){toast(gErr(e))}}},'Lascia il gruppo')))].filter(Boolean));
 }
@@ -142,7 +144,7 @@ function gStart(code){
   view.replaceChildren(h('h1',{},'Gruppo pesca'),h('p',{},'Condividi le pescate con i tuoi amici. Partono da sole quando le salvi, o appena torna il segnale.'),
     h('h2',{},'Hai un codice?'),h('form',{onsubmit:run(()=>G.join(inp.value),'Ora fai parte del gruppo.')},h('label',{},'Codice del gruppo',inp),h('button',{className:'primary'},'Entra nel gruppo')),
     h('h2',{},'Oppure creane uno'),h('form',{onsubmit:run(()=>G.create(name.value.trim()||'Gruppo pesca'),'Gruppo creato. Ora invita gli amici.')},h('label',{},'Nome del gruppo',name),h('button',{},'Crea il gruppo')),
-    h('div',{className:'verdict'},h('h3',{style:'margin-top:0'},'Che cosa vede il gruppo'),h('p',{},'Nome, giorno, orari, zona, mare, tuffi, catture, attrezzatura e fino a 4 foto per uscita.'),h('p',{},'Per ogni uscita puoi scegliere: niente, solo la foto, foto e informazioni, oppure anche luogo preciso e commenti. Se non scegli, luogo preciso e commenti restano nascosti. Il resto del profilo e i permessi non vengono mai condivisi.'),h('p',{className:'small dim'},'Le pescate condivise vengono salvate online su Firebase, un servizio di Google. Chi ha il codice può entrare: mandalo solo agli amici.')));
+    h('div',{className:'verdict'},h('h3',{style:'margin-top:0'},'Che cosa vede il gruppo'),h('p',{},'Nome, foto profilo, giorno, orari, zona, mare, tuffi, catture, attrezzatura e fino a 4 foto per uscita.'),h('p',{},'Per ogni uscita puoi scegliere: niente, solo la foto, foto e informazioni, oppure anche luogo preciso e commenti. Se non scegli, luogo preciso e commenti restano nascosti. Il resto del profilo e i permessi non vengono mai condivisi.'),h('p',{className:'small dim'},'Le pescate condivise vengono salvate online su Firebase, un servizio di Google. Chi ha il codice può entrare: mandalo solo agli amici.')));
 }
 async function gInvite(){
   const g=G.group(),c=G.pretty(g.id),text=`Entra nel mio gruppo pesca su Deep Fishing. Apri l’app, vai su Gruppo e scrivi il codice ${c}\n${location.origin+location.pathname}`;

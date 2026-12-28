@@ -7,6 +7,8 @@ Online: https://matteobisestri-sketch.github.io/deep-fishing/ (ogni push su `mai
 - `firestore.rules`: regole di sicurezza da pubblicare nella console Firebase
 - `areas.js`: tratti di costa di tutte le regioni (zona del profilo)
 - `logic.js`: punti precisi tra Lerici e Sestri, spiegazioni dei dati, taglie, giudizio meteo, stima della pescosità, permessi, lettura dei file UDDF
+- `foto/`: viste dal satellite delle zone, una per identificativo. [EOxCloudless](https://cloudless.eox.at) di EOX IT Services GmbH, contiene dati Copernicus Sentinel modificati (2016), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); ritagliate, schiarite e con più contrasto
+- `font/`: Permanent Marker e Patrick Hand, con le loro licenze
 - `app.js`: pagine e archivio sul telefono
 - `avvisi.json`: restrizioni temporanee trovate e data dell'ultimo controllo
 - `sw.js`: uso senza connessione (cambia il nome della cache a ogni versione)
@@ -27,6 +29,6 @@ Le prove automatiche usano un iPhone simulato e un meteo finto.
 Da fare:
 1. Provarla su iPhone: meteo vero, foto, uso offline, documenti PDF, promemoria nel calendario
 2. Tarare soglie del mare e pescosità (`FISH` in `logic.js`) con le uscite reali; ogni uscita salva la stima di quel momento
-3. Raccogliere i file `uscite-xxxx-data.txt` (pagina Uscite, «Manda le uscite») e confrontare catture e stima. Contengono dati di altre persone: NON metterli in questo repo pubblico
+3. Raccogliere i file `uscite-xxxx-data.txt` (Gruppo, «Prepara il file per le analisi») e confrontare catture e stima. Contengono dati di altre persone: NON metterli in questo repo pubblico
 4. Decidere chi aggiorna `avvisi.json` e ogni quanto
 5. Più avanti: uscite condivise, AI dentro l'app, file FIT di Garmin, prova con un Cressi Nepto vero
