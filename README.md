@@ -28,4 +28,9 @@ Da fare:
 1. Provarla su iPhone: meteo vero, foto, uso offline, documenti PDF, promemoria nel calendario
 2. Tarare soglie del mare e pescosità (`FISH` in `logic.js`) con le uscite reali; ogni uscita salva la stima di quel momento
 3. Raccogliere i file `uscite-xxxx-data.txt` (Gruppo, «Prepara il file per le analisi») e confrontare catture e stima. Contengono dati di altre persone: NON metterli in questo repo pubblico
-4. Più avanti: uscite condivise, AI dentro l'app, file FIT di Garmin, prova con un Cressi Nepto vero
+4. Più avanti: AI dentro l'app, file FIT di Garmin, prova con un Cressi Nepto vero
+
+## Idee future
+In ordine. Non iniziare prima che ci siano abbastanza pescate e che la pescosità sia stata confrontata con quelle vere.
+1. **Dove andare a pescare** (proposta dal gruppo): scelto un pesce e un giorno, l'app confronta le zone con le condizioni del mare e dice dove è più probabile trovarlo. Usa le uscite del gruppo, comprese quelle a vuoto. Mostrare sempre su quante uscite si basa la stima; con poche, dirlo invece di dare una percentuale. Ragionare per zona, mai svelare il luogo preciso di qualcuno. Escludere le zone vietate per quel tipo di pesca.
+2. **Social**: «mi piace» e commenti nel gruppo; poi più gruppi per persona; infine profili pubblici, pubblicazione delle pescate e follower. Per la parte pubblica servono prima account veri, informativa privacy, età minima, segnala e blocca, verifica dei costi di Firebase. Di base pubblica solo la foto. In basso serve un posto per l'icona: valutare Regole e Apnea insieme.
