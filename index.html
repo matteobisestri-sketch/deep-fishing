@@ -17,14 +17,36 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<header>
+  <b>Deep Fishing</b>
+  <button id="mbtn" aria-expanded="false" aria-controls="menu" hidden>Menu</button>
+  <nav id="menu" aria-label="Sezioni" hidden>
+    <a href="#mare">Mare</a>
+    <a href="#uscite">Uscite</a>
+    <a href="#permessi">Permessi</a>
+    <a href="#regole">Regole</a>
+    <a href="#apnea">Apnea</a>
+    <a href="#profilo">Profilo</a>
+  </nav>
+</header>
 <main id="view" tabindex="-1"></main>
-<nav id="tabs" aria-label="Sezioni">
-  <a href="#mare">Mare</a>
-  <a href="#uscite">Uscite</a>
-  <a href="#apnea">Apnea</a>
-  <a href="#regole">Regole</a>
-  <a href="#profilo">Profilo</a>
-</nav>
+<div id="load" role="status" hidden>
+  <svg viewBox="0 0 320 170" aria-hidden="true">
+    <path class="wave" d="M-40 22q20-14 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0"/>
+    <g class="diver">
+      <g class="leg a"><path d="M118 100L78 104"/><path class="fin" d="M82 98L34 92 30 112 82 110Z"/></g>
+      <g class="leg b"><path d="M118 104L80 116"/><path class="fin" d="M83 109L38 118 40 136 87 121Z"/></g>
+      <path class="body" d="M118 102L176 90"/>
+      <path class="arm" d="M172 94L214 104"/>
+      <path class="gun" d="M196 104H292M284 98l10 6-10 6M206 104v12"/>
+      <circle class="head" cx="196" cy="82" r="14"/>
+      <path class="mask" d="M199 74h12v13h-10z"/>
+      <path class="tube" d="M205 93q-12 6-16-8L182 50"/>
+    </g>
+    <g class="bub"><circle cx="180" cy="40" r="4"/><circle cx="188" cy="30" r="2.5"/><circle cx="172" cy="28" r="3"/></g>
+  </svg>
+  <p></p>
+</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="logic.js"></script>
 <script src="app.js"></script>

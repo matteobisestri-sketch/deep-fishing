@@ -1,0 +1,14 @@
+{
+ "checked": "2026-12-28",
+ "partial": "Controllo parziale: non è stato possibile leggere l’elenco completo delle ordinanze della Capitaneria della Spezia né gli avvisi ai naviganti del Mar Ligure.",
+ "items": [
+  {
+   "from": "2026-12-30", "to": "2026-12-30", "hours": "08:00 – 21:00",
+   "spots": ["lerici", "portovenere", "cinqueterre"],
+   "title": "Esercitazione militare al largo",
+   "text": "Vietati navigazione, sosta, pesca e immersione in un’area al largo, a sud del parallelo 44°00’ N (a sud del Tino), tra 9°28’ e 9°53’ E. Sotto costa sei fuori dall’area, ma in barca controlla le coordinate.",
+   "source": "Ordinanza 95/2026, Capitaneria di Marina di Carrara",
+   "url": "https://www.guardiacostiera.gov.it/portale/documents/314938/0/95_2026.pdf/d79f3a20-0268-9676-72c2-abb4a245f2f2?version=1.0&t=1798099308096null&"
+  }
+ ]
+}
