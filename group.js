@@ -57,10 +57,11 @@ const G=(()=>{
   const KEEP=['date','start','end','type','vis','gear','catches','sea','dips','wn','wmax','wlong','late'];
   const mark=o=>`${group()?.id}:${auth()?.uid}:${o.mod||0}`;
   function pack(o){ // luogo preciso e commenti solo se chi pesca lo ha scelto
+    const np=Math.min(MAXP,(o.photos||[]).length);if(o.only)return{only:true,np};
     const s=spotOf(o.spot),p=Object.fromEntries([...KEEP,...(o.open?['place','pos','notes']:[])].filter(k=>o[k]!=null&&o[k]!==''&&o[k]!==false).map(k=>[k,o[k]]));
     if(s)Object.assign(p,{spot:s.id,zone:s.n,at:[s.lat,s.lon]});
     if(s?.custom&&!o.open&&p.place===s.n)delete p.place;
-    return{...p,np:Math.min(MAXP,(o.photos||[]).length)};
+    return{...p,np};
   }
   async function small(p){
     for(const m of[1280,900,600]){if(p.length<900000)return p;p=await shrink(await(await fetch(p)).blob(),m)}return p;
@@ -81,7 +82,7 @@ const G=(()=>{
       const key=`${me}_${o.id}`,m=mark(o);
       if(o.share&&o.sent!==m){
         const j=pack(o),ph=[];for(const p of o.photos.slice(0,MAXP))ph.push(await small(p));
-        await commit([...ph.map((img,i)=>put(`/groups/${g.id}/photos/${key}_${i}`,{img})),...[...Array(MAXP-ph.length)].map((_,i)=>del(`/groups/${g.id}/photos/${key}_${ph.length+i}`)),put(`/groups/${g.id}/trips/${key}`,{date:o.date,json:JSON.stringify(j)})]);
+        await commit([...ph.map((img,i)=>put(`/groups/${g.id}/photos/${key}_${i}`,{img})),...[...Array(MAXP-ph.length)].map((_,i)=>del(`/groups/${g.id}/photos/${key}_${ph.length+i}`)),put(`/groups/${g.id}/trips/${key}`,{date:o.only?L.day((o.mod||Date.now())/1000):o.date,json:JSON.stringify(j)})]);
         await setSent(o,m);
       }else if(!o.share&&o.sent){await commit(gone(g.id,key));await setSent(o,null)}
     }
@@ -96,7 +97,7 @@ const G=(()=>{
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x),str=(x,n=200)=>typeof x==='string'||typeof x==='number'?String(x).slice(0,n):'';
   function read(t){ // dati scritti da altri telefoni: tengo solo quello che riconosco
     try{const o=JSON.parse(t.json);if(!obj(o)||!/^\d{4}-\d\d-\d\d$/.test(t.date))return null;
-      return{...o,id:t.id,uid:t.id.split('_')[0],date:t.date,start:str(o.start,5),end:str(o.end,5),zone:str(o.zone,60),place:str(o.place),gear:str(o.gear),notes:str(o.notes,5000),vis:str(o.vis,6),
+      return{...o,only:o.only===true,id:t.id,uid:t.id.split('_')[0],date:t.date,start:str(o.start,5),end:str(o.end,5),zone:str(o.zone,60),place:str(o.place),gear:str(o.gear),notes:str(o.notes,5000),vis:str(o.vis,6),
         catches:(Array.isArray(o.catches)?o.catches:[]).filter(obj).slice(0,50).map(c=>({sp:str(c.sp,40),n:str(c.n,5),kg:str(c.kg,8),cm:str(c.cm,8)})),
         sea:obj(o.sea)?o.sea:null,pos:Array.isArray(o.pos)&&o.pos.length===2&&o.pos.every(Number.isFinite)?o.pos:null,np:Math.min(MAXP,+o.np||0)}}catch{return null}
   }
@@ -123,15 +124,15 @@ async function pageGruppo(sub){
   if(cur()!=='gruppo')return;
   if(sub){const o=f.trips.find(t=>t.id===sub);if(o)return gTrip(o,f);location.hash='gruppo';return}
   const local=await trips.all();if(cur()!=='gruppo')return;
-  const who=u=>f.members.find(m=>m.id===u)?.name||'Chi è uscito dal gruppo',me=G.auth()?.uid,rest=local.filter(o=>o.share==null),T=(x,y)=>h('div',{},h('dt',{},x),h('dd',{},y)),wait=local.filter(o=>o.share&&o.sent!==G.mark(o)).length;
+  const full=f.trips.filter(o=>!o.only),who=u=>f.members.find(m=>m.id===u)?.name||'Chi è uscito dal gruppo',me=G.auth()?.uid,rest=local.filter(o=>o.share==null),T=(x,y)=>h('div',{},h('dt',{},x),h('dd',{},y)),wait=local.filter(o=>o.share&&o.sent!==G.mark(o)).length;
   view.replaceChildren(...[h('h1',{},g.name),h('p',{},`${f.members.length===1?'Per ora ci sei solo tu':f.members.length+' pescatori'}: ${f.members.map(m=>m.id===me?'tu':m.name).join(', ')}.`),
     f.stale&&h('p',{className:'dim'},'Sei senza rete: vedi le ultime pescate scaricate.'),
     wait>0&&h('p',{className:'dim'},wait===1?'Una tua uscita sta partendo.':`${wait} tue uscite stanno partendo.`),
     h('div',{className:'row',style:'margin:14px 0'},h('button',{className:'primary',onclick:()=>location.hash='nuova'},'Registra una pescata'),h('button',{onclick:gInvite},'Invita un amico')),
     rest.length>0&&h('div',{className:'notice ok'},h('h2',{},rest.length===1?'Hai un’uscita non condivisa':`Hai ${rest.length} uscite non condivise`),h('p',{},'Il gruppo vedrà tutto tranne luogo preciso e commenti.'),h('button',{onclick:async()=>{for(const o of rest){o.share=true;await trips.put(o)}await loading('Carico le uscite…',G.sync());if(G.state())toast(G.state()==='offline'?'Partiranno appena c’è rete.':'Non riesco a caricarle ora. Riprovo più tardi.');go()}},rest.length===1?'Condividila':'Condividile tutte')),
-    f.trips.length>0?h('dl',{className:'tiles',style:'margin-bottom:16px'},T('Uscite',f.trips.length),T('Con catture',f.trips.filter(count).length),T('A vuoto',f.trips.filter(o=>!count(o)).length),T('Con dati del mare',f.trips.filter(o=>o.sea).length)):h('p',{},'Ancora nessuna pescata. Registrate anche quelle passate e quelle a vuoto: servono tutte.'),
+    f.trips.length>0?h('dl',{className:'tiles',style:'margin-bottom:16px'},T('Uscite',full.length),T('Con catture',full.filter(count).length),T('A vuoto',full.filter(o=>!count(o)).length),T('Con dati del mare',full.filter(o=>o.sea).length)):h('p',{},'Ancora nessuna pescata. Registrate anche quelle passate e quelle a vuoto: servono tutte.'),
     ...f.trips.map((o,i)=>{const box=h('span');if(o.np&&i<12)G.photo(o.id,0).then(p=>p&&box.append(h('img',{src:p,alt:'',className:'cover'})));
-      return h('button',{className:'card',onclick:()=>location.hash='gruppo/'+o.id},box,h('b',{className:'t'},`${o.uid===me?'Tu':who(o.uid)}, ${catchText(o).toLowerCase()}`),h('div',{},[longDay(o.date),o.zone].filter(Boolean).join(', ')),h('div',{className:'dim'},[o.type==='sub'?'Subacquea':'Canna',o.sea&&`onda ${L.num(o.sea.wave)} m`,o.np>0&&(o.np===1?'1 foto':o.np+' foto')].filter(Boolean).join(', ')))}),
+      return h('button',{className:'card post',onclick:()=>location.hash='gruppo/'+o.id},h('b',{className:'t'},o.uid===me?'Tu':who(o.uid)),box,o.only?h('div',{className:'dim'},'Condivisa '+dmy(o.date)):[h('div',{},h('b',{},catchText(o))),h('div',{},[longDay(o.date),o.zone].filter(Boolean).join(', ')),h('div',{className:'dim'},[o.type==='sub'?'Subacquea':'Canna',o.sea&&`onda ${L.num(o.sea.wave)} m`,o.np>0&&(o.np===1?'1 foto':o.np+' foto')].filter(Boolean).join(', '))])}),
     h('details',{},h('summary',{},'Gestisci il gruppo'),h('p',{},'Il file per le analisi serve a migliorare le stime. Non contiene nomi, foto, luoghi precisi e commenti.'),
       h('div',{className:'row'},h('button',{onclick:()=>gExport(f)},'Prepara il file per le analisi'),h('button',{className:'danger',onclick:async()=>{if(!confirm('Uscire dal gruppo? Le tue pescate verranno tolte dal gruppo, ma resteranno su questo telefono.'))return;try{await loading('Esco dal gruppo…',G.leaveGroup());toast('Hai lasciato il gruppo.');go()}catch(e){toast(gErr(e))}}},'Lascia il gruppo')))].filter(Boolean));
 }
@@ -141,7 +142,7 @@ function gStart(code){
   view.replaceChildren(h('h1',{},'Gruppo pesca'),h('p',{},'Condividi le pescate con i tuoi amici. Partono da sole quando le salvi, o appena torna il segnale.'),
     h('h2',{},'Hai un codice?'),h('form',{onsubmit:run(()=>G.join(inp.value),'Ora fai parte del gruppo.')},h('label',{},'Codice del gruppo',inp),h('button',{className:'primary'},'Entra nel gruppo')),
     h('h2',{},'Oppure creane uno'),h('form',{onsubmit:run(()=>G.create(name.value.trim()||'Gruppo pesca'),'Gruppo creato. Ora invita gli amici.')},h('label',{},'Nome del gruppo',name),h('button',{},'Crea il gruppo')),
-    h('div',{className:'verdict'},h('h3',{style:'margin-top:0'},'Che cosa vede il gruppo'),h('p',{},'Nome, giorno, orari, zona, mare, tuffi, catture, attrezzatura e fino a 4 foto per uscita.'),h('p',{},'Luogo preciso e commenti restano nascosti, a meno che tu scelga di mostrarli in una singola uscita. Il resto del profilo e i permessi non vengono mai condivisi.'),h('p',{className:'small dim'},'Le pescate condivise vengono salvate online su Firebase, un servizio di Google. Chi ha il codice può entrare: mandalo solo agli amici.')));
+    h('div',{className:'verdict'},h('h3',{style:'margin-top:0'},'Che cosa vede il gruppo'),h('p',{},'Nome, giorno, orari, zona, mare, tuffi, catture, attrezzatura e fino a 4 foto per uscita.'),h('p',{},'Per ogni uscita puoi scegliere: niente, solo la foto, foto e informazioni, oppure anche luogo preciso e commenti. Se non scegli, luogo preciso e commenti restano nascosti. Il resto del profilo e i permessi non vengono mai condivisi.'),h('p',{className:'small dim'},'Le pescate condivise vengono salvate online su Firebase, un servizio di Google. Chi ha il codice può entrare: mandalo solo agli amici.')));
 }
 async function gInvite(){
   const g=G.group(),c=G.pretty(g.id),text=`Entra nel mio gruppo pesca su Deep Fishing. Apri l’app, vai su Gruppo e scrivi il codice ${c}\n${location.origin+location.pathname}`;
@@ -149,17 +150,17 @@ async function gInvite(){
   const d=$('#tell');d.replaceChildren(h('div',{className:'top'},h('h2',{id:'tellh'},'Invita un amico'),h('button',{onclick:()=>d.close()},'Chiudi')),h('p',{},'Il tuo amico apre l’app, va su Gruppo e scrive questo codice:'),h('p',{className:'big',style:'user-select:all;-webkit-user-select:all'},c));d.showModal();
 }
 function gTrip(o,f){
-  const me=G.auth()?.uid,T=(x,y,z)=>h('div',{},h('dt',{},x),h('dd',{},y,z&&h('small',{},z))),ph=h('div'),N=(v,d)=>Number.isFinite(v)?L.num(v,d):'–',s=o.sea;
-  for(let i=0;i<o.np;i++)G.photo(o.id,i).then(p=>p&&ph.append(h('img',{src:p,alt:'Foto della pescata',className:'cover'})));
-  view.replaceChildren(...[h('p',{},h('a',{href:'#gruppo'},'Tutte le pescate')),h('h1',{},o.uid===me?'La tua pescata':'Pescata di '+(f.members.find(m=>m.id===o.uid)?.name||'chi è uscito dal gruppo')),
-    h('p',{},[longDay(o.date),o.start&&o.start+(o.end?' – '+o.end:''),o.type==='sub'?'subacquea':'con la canna',o.zone].filter(Boolean).join(', ')),
+  const me=G.auth()?.uid,T=(x,y,z)=>h('div',{},h('dt',{},x),h('dd',{},y,z&&h('small',{},z))),ph=slides([]),N=(v,d)=>Number.isFinite(v)?L.num(v,d):'–',s=o.sea;
+  for(let i=0;i<o.np;i++){const im=h('img',{alt:`Foto ${i+1} di ${o.np}`,hidden:true});ph.append(im);G.photo(o.id,i).then(p=>{if(p){im.src=p;im.hidden=false}else im.remove()})}
+  view.replaceChildren(...[h('p',{},h('a',{href:'#gruppo'},'Tutte le pescate')),o.np>0&&ph,h('h1',{},o.uid===me?'La tua pescata':'Pescata di '+(f.members.find(m=>m.id===o.uid)?.name||'chi è uscito dal gruppo')),
+    ...(o.only?[h('p',{className:'dim'},`Foto condivisa il ${dmy(o.date)}, senza altre informazioni.`)]:[h('p',{},[longDay(o.date),o.start&&o.start+(o.end?' – '+o.end:''),o.type==='sub'?'subacquea':'con la canna',o.zone].filter(Boolean).join(', ')),
     o.place&&h('p',{},o.place),o.pos&&h('p',{},mapLink(o.pos)),
-    h('h2',{},'Catture'),count(o)?h('ul',{className:'plain'},o.catches.filter(c=>+c.n).map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),ph,
+    h('h2',{},'Catture'),count(o)?h('ul',{className:'plain'},o.catches.filter(c=>+c.n).map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),
     s&&h('section',{},h('h2',{},'Il mare all’inizio'),h('dl',{className:'tiles'},T('Onda',N(s.wave)+' m',`periodo ${N(s.period,0)} s`),T('Raffiche',N(s.gust,0)+' nodi',Number.isFinite(s.wdir)&&'da '+L.dir(s.wdir)),T('Acqua',s.temp==null?'–':N(s.temp)+' °C'),T('Pescosità stimata',N(s.fish,0)+' su 100'))),
-    (o.vis||o.gear||o.notes)&&h('section',{},h('h2',{},'Note'),o.vis&&h('p',{},`Visibilità: ${o.vis} m`),o.gear&&h('p',{},'Attrezzatura: '+o.gear),o.notes&&h('p',{style:'white-space:pre-wrap;overflow-wrap:anywhere'},o.notes)),
+    (o.vis||o.gear||o.notes)&&h('section',{},h('h2',{},'Note'),o.vis&&h('p',{},`Visibilità: ${o.vis} m`),o.gear&&h('p',{},'Attrezzatura: '+o.gear),o.notes&&h('p',{style:'white-space:pre-wrap;overflow-wrap:anywhere'},o.notes))]),
     o.uid===me&&h('p',{},h('a',{href:'#uscita/'+o.id.split('_')[1]},'Apri per modificarla'))].filter(Boolean));
 }
 async function gExport(f){
-  const ids=[...new Set(f.trips.map(t=>t.uid))],list=f.trips.map(({place,pos,notes,np,uid,id,...o})=>({...o,who:ids.indexOf(uid)+1}));
+  const ids=[...new Set(f.trips.map(t=>t.uid))],list=f.trips.filter(o=>!o.only).map(({place,pos,notes,np,uid,id,...o})=>({...o,who:ids.indexOf(uid)+1}));
   await giveFile(new File([JSON.stringify({app:'deepfishing',kind:'uscite',v:2,trips:list})],`gruppo-${L.day(now())}.txt`,{type:'text/plain'}));
 }

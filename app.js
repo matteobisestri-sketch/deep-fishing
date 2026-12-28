@@ -221,17 +221,21 @@ function chart(title,dr,key,minMax,sun,fmt){
 const mins=o=>{if(!o.start||!o.end)return null;const f=x=>+x.slice(0,2)*60+ +x.slice(3,5);let d=f(o.end)-f(o.start);return d<0?d+1440:d};
 const dur=m=>m==null?null:`${Math.floor(m/60)} h ${m%60} min`;
 const count=o=>(o.catches||[]).reduce((a,x)=>a+(+x.n||0),0);
-async function pageUscite(){
-  const a=await trips.all();if(cur()!=='uscite')return;
-  const m=a.reduce((s,o)=>s+(mins(o)||0),0),T=(x,y)=>h('div',{},h('dt',{},x),h('dd',{},y));
+const slides=imgs=>h('div',{className:'slides'},imgs);
+const LEVELS=[['no','Niente, resta solo mia'],['foto','Solo la foto'],['info','Foto e informazioni'],['tutto','Anche luogo preciso e commenti']],levelOf=o=>o.share===false?'no':o.only?'foto':o.open?'tutto':'info';
+async function pageMe(){
+  if(!ready())return pageProfilo();
+  const a=await trips.all();if(cur()!=='profilo')return;
+  const p=prof(),T=(x,y)=>h('div',{},h('dt',{},x),h('dd',{},y)),n=a.reduce((s,o)=>s+count(o),0);
   const file=h('input',{type:'file',accept:'.uddf,.xml',hidden:true,onchange:e=>importUDDF(e.target)});
-  view.replaceChildren(h('h1',{},'Le tue uscite'),
-    h('div',{className:'row',style:'margin:14px 0'},h('button',{className:'primary',onclick:()=>location.hash='nuova'},'Registra un’uscita'),h('button',{onclick:()=>file.click()},'Importa da orologio')),file,
+  view.replaceChildren(h('div',{className:'me'},h('div',{className:'face','aria-hidden':'true'},p.name.trim()[0].toUpperCase()),h('div',{},h('h1',{},p.name),h('p',{className:'dim'},spotOf(p.zone).n))),
+    h('dl',{className:'nums'},T('Uscite',a.length),T('Catture',n),T('Ore di pesca',L.num(a.reduce((s,o)=>s+(mins(o)||0),0)/60,0))),
+    h('div',{className:'row'},h('a',{className:'btn',href:'#dati'},'Modifica profilo'),h('button',{onclick:()=>file.click()},'Importa da orologio')),file,
+    a.length?h('div',{className:'grid'},a.map(o=>{const c=catchText(o),img=o.photos?.[0];
+      return h('button',{onclick:()=>location.hash='uscita/'+o.id,'aria-label':`${c}, ${longDay(o.date)}`},img?h('img',{src:img,alt:'',loading:'lazy',decoding:'async'}):h('span',{},h('b',{},c),dmy(o.date)),o.photos?.length>1&&h('i',{},o.photos.length))})):
+      h('p',{style:'margin-top:20px'},'Qui compariranno le tue pescate. Tocca Registra per aggiungere la prima, anche se è vecchia.'),
     ...(G.group()?[]:G.on()?[h('div',{className:'notice ok'},h('h2',{},'Pesca con gli amici'),h('p',{},'Crea un gruppo o entra con un codice: le pescate che scegli di condividere si caricano da sole.'),h('a',{className:'btn',href:'#gruppo'},'Vai al gruppo'))]:a.length?[h('div',{className:'notice ok'},h('h2',{},'Aiuta a migliorare le stime'),h('p',{},'Manda le tue uscite a chi ti ha passato l’app. Nel file ci sono date, zona, mare, tuffi e catture. Non ci sono nome, luogo preciso, foto, commenti e permessi.'),h('button',{onclick:()=>shareTrips(a)},'Manda le uscite'))]:[]),
-    a.length?h('dl',{className:'tiles',style:'margin-bottom:16px'},T('Uscite',a.length),T('Ore di pesca',L.num(m/60)),T('Catture',a.reduce((s,o)=>s+count(o),0)),T('Uscite con catture',a.filter(count).length)):
-      h('p',{},'Qui troverai ogni uscita con catture, foto e mare di quel giorno. Più ne registri, più è facile capire quando e dove ti va bene.'),
-    ...a.map(o=>h('button',{className:'card',onclick:()=>location.hash='uscita/'+o.id},h('b',{className:'t'},longDay(o.date)),h('div',{},[o.type==='sub'?'Subacquea':'Canna',spotOf(o.spot)?.n||o.place||'Zona da indicare',dur(mins(o))].filter(Boolean).join(', ')),h('div',{className:'dim'},(o.catches||[]).filter(c=>+c.n).map(c=>`${c.n} ${c.sp}`).join(', ')||'Nessuna cattura'))),
-    h('details',{},h('summary',{},'Come importo dal mio orologio?'),watchHelp(prof().watch)));
+    h('details',{},h('summary',{},'Come importo dal mio orologio?'),watchHelp(p.watch)));
 }
 const WATCHES=['Nessuno','Cressi Nepto','Cressi, altro modello','Garmin','Suunto','Apple Watch','Mares','Altro'];
 function watchHelp(w){
@@ -239,7 +243,7 @@ function watchHelp(w){
   if(/nepto/i.test(w||''))return P('Il Nepto passa i dati alla base Cressi Interface BT, venduta a parte. Un’app come Dive Exporter può creare il file UDDF da importare qui.','Non è ancora stato provato con un Nepto vero. Prima di comprare la base, cerca “Nepto” tra i dispositivi di Dive Exporter.',hand);
   if(w==='Garmin')return P('Garmin Connect salva file FIT, che questa app non legge ancora. '+gen,hand);
   if(w==='Nessuno')return P('Nel profilo hai indicato che non usi un orologio. Puoi comunque scrivere i tuffi a mano quando registri l’uscita.');
-  return[...P(gen,hand),!w&&h('p',{},h('a',{href:'#profilo'},'Indica il tuo orologio nel profilo'))].filter(Boolean);
+  return[...P(gen,hand),!w&&h('p',{},h('a',{href:'#dati'},'Indica il tuo orologio nel profilo'))].filter(Boolean);
 }
 async function importUDDF(inp){
   const f=inp.files[0];inp.value='';if(!f)return;
@@ -249,7 +253,7 @@ async function importUDDF(inp){
     for(const x of d){const src=`${x.date}T${x.time||''}/${x.secs}/${x.max}`;if(have.has(src)){skip++;continue}have.add(src);
       let end='';if(x.time&&x.secs!=null){const e=+x.time.slice(0,2)*60+ +x.time.slice(3)+Math.round(x.secs/60);end=String(Math.floor(e/60)%24).padStart(2,'0')+':'+String(e%60).padStart(2,'0')}
       await trips.put({id:uid(),src,date:x.date,start:x.time||'',end,type:'sub',spot:'',catches:[],photos:[],notes:'',dips:x.dips,watch:{max:x.max,temp:x.temp}});n++}
-    toast(`Sessioni importate: ${n}${skip?`. Già presenti: ${skip}`:''}.`);pageUscite();
+    toast(`Sessioni importate: ${n}${skip?`. Già presenti: ${skip}`:''}.`);pageMe();
   }catch(e){toast(e.message||'Non riesco a leggere il file.')}
 }
 async function shrink(file,max=1280){
@@ -259,11 +263,11 @@ async function shrink(file,max=1280){
 const opt=(v,t,sel)=>h('option',{value:v,selected:v===sel},t);
 const mapLink=p=>A(`https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${p[0]},${p[1]}`,'Vedi sulla mappa');
 async function pageForm(id){
-  const old=id?await trips.get(id):null;if(id&&!old){location.hash='uscite';return}
+  const old=id?await trips.get(id):null;if(id&&!old){location.hash='profilo';return}
   if(cur()!==(id?'modifica':'nuova'))return;
   const ag=!old&&st.again;st.again=null;
   const o=old||{id:uid(),date:L.day(now()),start:'',end:'',type:st.mode,spot:st.spot,catches:[],photos:[],notes:'',...ag};
-  const shareB=h('input',{type:'checkbox',checked:o.share!==false}),openB=h('input',{type:'checkbox',checked:!!o.open});
+  const level=h('select',{},LEVELS.map(([k,t])=>opt(k,t,levelOf(o))));
   const photos=[...(o.photos||[])],F={};let dirty=false,busy=0;
   const I=(k,label,el)=>{F[k]=el;return h('label',{},label,el)};
   const list=h('div'),ph=h('div',{className:'photos'});
@@ -278,11 +282,12 @@ async function pageForm(id){
   const gpsBtn=h('button',{type:'button',onclick:()=>{if(!navigator.geolocation)return toast('Questo telefono non dà la posizione.');gpsTxt.textContent='Cerco la posizione…';
     navigator.geolocation.getCurrentPosition(g=>{pos=[+g.coords.latitude.toFixed(5),+g.coords.longitude.toFixed(5)];dirty=true;drawPos()},()=>{drawPos();toast('Posizione non disponibile. Controlla i permessi di Safari o scrivi il luogo a mano.')},{enableHighAccuracy:true,timeout:15000})}},'Usa la mia posizione');drawPos();
   const form=h('form',{oninput:()=>dirty=true,onsubmit:async e=>{e.preventDefault();if(busy)return toast('Un momento, sto ancora lavorando.');
+      if(G.group()&&level.value==='foto'&&!photos.length)return toast('Per condividere solo la foto, aggiungine una.');
       const n={...o,photos,pos};for(const k in F)n[k]=F[k].value.trim();
       n.catches=[...list.querySelectorAll('.catch')].map(r=>Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value]))).filter(c=>+c.n>0);
       n.place=n.place||(spotOf(n.spot)?.custom?spotOf(n.spot).n:'');
       if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){busy++;try{n.sea=await seaAt(spotOf(n.spot),n)}finally{busy--}}
-      const ago=L.daysTo(n.date,L.day(now()));if(!old)n.late=ago>2?ago:null;n.mod=Date.now();if(G.group()){n.share=shareB.checked;n.open=openB.checked}
+      const ago=L.daysTo(n.date,L.day(now()));if(!old)n.late=ago>2?ago:null;n.mod=Date.now();if(G.group()){const v=level.value;n.share=v!=='no';n.only=v==='foto';n.open=v==='tutto'}
       try{await trips.put(n);dirty=false;leave=null;G.sync();if(e.submitter?.value==='altra'){st.again={spot:n.spot,type:n.type,date:n.date};toast('Uscita salvata. Inserisci la prossima.');location.hash==='#nuova'?go():location.hash='nuova'}else{location.hash='uscita/'+n.id;toast('Uscita salvata.')}}catch{toast('Non riesco a salvare: lo spazio potrebbe essere finito. Togli qualche foto e riprova.')}}},
     I('date','Giorno',h('input',{type:'date',required:true,max:L.day(now()),value:o.date})),
     h('div',{className:'two'},I('start','Inizio',h('input',{type:'time',value:o.start||''})),I('end','Fine',h('input',{type:'time',value:o.end||''}))),
@@ -297,28 +302,27 @@ async function pageForm(id){
     h('h2',{},'Catture'),list,h('button',{type:'button',onclick:()=>{addCatch();dirty=true}},'Aggiungi una cattura'),
     h('h2',{},'Foto'),ph,h('label',{},'Aggiungi foto',h('input',{type:'file',accept:'image/*',multiple:true,onchange:async e=>{const fs=[...e.target.files];e.target.value='';busy++;for(const f of fs){try{photos.push(await shrink(f));dirty=true}catch{toast('Una foto non si può leggere.')}}busy--;drawPh()}})),
     I('notes','Commenti',h('textarea',{value:o.notes||''})),
-    ...(G.group()?[h('h2',{},'Gruppo'),h('label',{className:'check'},shareB,'Condividi con il gruppo'),h('label',{className:'check'},openB,'Mostra anche luogo preciso e commenti')]:[]),
-    h('div',{className:'row'},h('button',{className:'primary'},'Salva l’uscita'),!id&&h('button',{value:'altra'},'Salva e aggiungi un’altra'),h('button',{type:'button',onclick:()=>location.hash=id?'uscita/'+id:'uscite'},'Annulla')));
+    ...(G.group()?[h('h2',{},'Gruppo'),h('label',{},'Che cosa vede il gruppo',level),h('p',{className:'dim small'},'Con «Solo la foto» gli altri non vedono giorno, zona, pesci e mare. Per migliorare le stime servono le informazioni.')]:[]),
+    h('div',{className:'row'},h('button',{className:'primary'},'Salva l’uscita'),!id&&h('button',{value:'altra'},'Salva e aggiungi un’altra'),h('button',{type:'button',onclick:()=>location.hash=id?'uscita/'+id:'profilo'},'Annulla')));
   leave=()=>!dirty||confirm('Vuoi uscire senza salvare le modifiche?');
   view.replaceChildren(h('h1',{},id?'Modifica l’uscita':'Nuova uscita'),form);
 }
 async function pageUscita(id){
-  const o=await trips.get(id);if(cur()!=='uscita')return;if(!o){location.hash='uscite';return}
+  const o=await trips.get(id);if(cur()!=='uscita')return;if(!o){location.hash='profilo';return}
   const w=L.checks(o),a=L.analyse(o.dips),T=(x,y,z)=>h('div',{},h('dt',{},x),h('dd',{},y,z&&h('small',{},z)));
-  view.replaceChildren(...[h('p',{},h('a',{href:'#uscite'},'Tutte le uscite')),h('h1',{},longDay(o.date)),
+  view.replaceChildren(...[h('p',{},h('a',{href:'#profilo'},'Le tue pescate')),o.photos?.length&&slides(o.photos.map((p,i)=>h('img',{src:p,alt:`Foto ${i+1} di ${o.photos.length}`}))),h('h1',{},longDay(o.date)),
     h('p',{},[o.type==='sub'?'Subacquea':'Canna',spotOf(o.spot)?.n,o.place,o.start&&`${o.start}${o.end?' – '+o.end:''}`,dur(mins(o))].filter(Boolean).join(', ')),
     Array.isArray(o.pos)&&o.pos.every(Number.isFinite)&&h('p',{},mapLink(o.pos)),
-    G.group()&&h('p',{className:'dim',id:'gst'},o.share?(o.sent===G.mark(o)?'Condivisa con il gruppo.':'Si caricherà nel gruppo appena possibile.'):'Non condivisa con il gruppo.'),
+    G.group()&&h('p',{className:'dim',id:'gst'},o.share?(o.sent===G.mark(o)?(o.only?'Il gruppo vede solo la foto.':'Condivisa con il gruppo.'):'Si caricherà nel gruppo appena possibile.'):'Non condivisa con il gruppo.'),
     w.length&&h('div',{className:'ban'},h('h3',{},'Da controllare'),h('ul',{className:'plain'},w.map(x=>h('li',{},x)))),
     h('h2',{},'Catture'),o.catches?.length?h('ul',{className:'plain'},o.catches.map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),
-    o.photos?.length&&h('div',{className:'photos'},o.photos.map((p,i)=>h('a',{href:'#uscita/'+o.id+'/'+i,onclick:e=>{e.preventDefault();const im=e.currentTarget.parentNode.nextSibling;im.replaceChildren(h('img',{src:p,alt:'Foto '+(i+1)+' ingrandita',style:'width:100%;border-radius:8px'}))}},h('img',{src:p,alt:'Foto '+(i+1)})))),o.photos?.length&&h('div'),
     o.sea&&h('section',{},h('h2',{},'Il mare all’inizio'),h('dl',{className:'tiles'},T('Onda',L.num(o.sea.wave)+' m',`periodo ${L.num(o.sea.period,0)} s`),T('Raffiche',L.num(o.sea.gust,0)+' nodi','da '+L.dir(o.sea.wdir)),T('Acqua',o.sea.temp==null?'–':L.num(o.sea.temp)+' °C'),T('Pressione',L.num(o.sea.press,0)+' hPa'),o.sea.fish!=null&&T('Pescosità stimata',o.sea.fish+' su 100'))),
     !a&&(o.wn||o.wmax||o.wlong)&&h('section',{},h('h2',{},'I tuffi'),h('dl',{className:'tiles'},o.wn&&T('Tuffi',o.wn),o.wmax&&T('Più profondo',L.num(+o.wmax)+' m'),o.wlong&&T('Più lungo',L.mmss(+o.wlong)))),
     a&&h('section',{},h('h2',{},'Tuffi dall’orologio'),h('dl',{className:'tiles'},T('Tuffi',a.n,'oltre 1 metro'),T('Più profondo',L.num(a.max)+' m'),T('Più lungo',L.mmss(a.long)),T('Durata media',L.mmss(a.avg))),
       a.withRest>0&&h('p',{className:a.short?'warn':'',style:'margin-top:10px'},a.short?`Recuperi durati meno del doppio del tuffo: ${a.short} su ${a.withRest}. Allunga le pause in superficie.`:'Tutti i recuperi sono durati almeno il doppio del tuffo.'),
       h('details',{},h('summary',{},'Vedi ogni tuffo'),h('table',{},h('thead',{},h('tr',{},['Tuffo','Profondità','Durata','Recupero'].map(x=>h('th',{scope:'col'},x)))),h('tbody',{},o.dips.map((d,i)=>h('tr',{},[i+1,L.num(d.max)+' m',L.mmss(d.dur),d.rest==null?'–':L.mmss(d.rest)].map(x=>h('td',{},x)))))))),
     (o.vis||o.gear||o.notes)&&h('section',{},h('h2',{},'Note'),o.vis&&h('p',{},`Visibilità: ${L.num(+o.vis,0)} m`),o.gear&&h('p',{},'Attrezzatura: '+o.gear),o.notes&&h('p',{style:'white-space:pre-wrap;overflow-wrap:anywhere'},o.notes)),
-    h('div',{className:'row',style:'margin-top:24px'},h('button',{onclick:()=>location.hash='modifica/'+o.id},'Modifica'),h('button',{className:'danger',onclick:async()=>{if(confirm('Eliminare questa uscita e le sue foto? Non si può annullare.')){const l=await trips.get(o.id);await trips.del(o.id);G.removed(l||o);G.sync();location.hash='uscite'}}},'Elimina'))].filter(Boolean));
+    h('div',{className:'row',style:'margin-top:24px'},h('button',{onclick:()=>location.hash='modifica/'+o.id},'Modifica'),h('button',{className:'danger',onclick:async()=>{if(confirm('Eliminare questa uscita e le sue foto? Non si può annullare.')){const l=await trips.get(o.id);await trips.del(o.id);G.removed(l||o);G.sync();location.hash='profilo'}}},'Elimina'))].filter(Boolean));
 }
 
 /* ---------- APNEA ---------- */
@@ -400,11 +404,11 @@ function pageProfilo(){
   const oldW=p.watch&&!WATCHES.includes(p.watch);
   const watch=h('select',{},['',...WATCHES].map(x=>opt(x,x||'Scegli',oldW?(/nepto/i.test(p.watch)?'Cressi Nepto':'Altro'):p.watch||'')));
   const model=h('input',{value:p.model||(oldW?p.watch:''),maxLength:60,autocomplete:'off'});
-  view.replaceChildren(...[h('h1',{},first?'Partiamo da te':'Il tuo profilo'),h('p',{},first?'Bastano nome e zona. Il resto puoi completarlo quando vuoi.':'In futuro servirà a dare contesto ai consigli dell’AI.'),h('p',{className:'dim small'},G.on()?'Il profilo resta su questo telefono. Se entri in un gruppo, gli altri vedono solo il nome.':'Il profilo resta su questo telefono.'),
+  view.replaceChildren(...[h('h1',{},first?'Partiamo da te':'Modifica profilo'),h('p',{},first?'Bastano nome e zona. Il resto puoi completarlo quando vuoi.':'In futuro servirà a dare contesto ai consigli dell’AI.'),h('p',{className:'dim small'},G.on()?'Il profilo resta su questo telefono. Se entri in un gruppo, gli altri vedono solo il nome.':'Il profilo resta su questo telefono.'),
     h('form',{onsubmit:e=>{e.preventDefault();const o={};for(const k in F)o[k]=F[k].value.trim();if(!o.name){toast('Scrivi il tuo nome.');return F.name.focus()}
         if(!ls.set('profile',o))return toast('Non riesco a salvare il profilo.');G.sync();
         if(o.zone!==p.zone){st.spot=o.zone;ls.set('spot',o.zone)}if(o.type&&o.type!==p.type&&o.type!=='entrambe'){st.mode=o.type;ls.set('mode',o.type)}
-        toast('Profilo salvato.');if(first){location.hash='mare'}}},
+        toast('Profilo salvato.');location.hash=first?'mare':'profilo'}},
       I('name','Nome',h('input',{required:true,value:p.name||'',autocomplete:'given-name'})),
       I('zone','Zona di pesca',zone),h('p',{className:'dim small'},'Il tratto di costa in cui vai di solito. Il luogo preciso lo scrivi ogni volta che registri un’uscita.'),
       I('type','Che pesca fai',h('select',{},[['','Scegli'],['sub','Subacquea'],['canna','Con la canna'],['entrambe','Tutte e due']].map(([k,n])=>opt(k,n,p.type||'')))),
@@ -442,24 +446,19 @@ async function restore(inp){
 /* ---------- navigazione ---------- */
 let leave=null,last=location.hash;
 const parts=()=>(location.hash.slice(1)||'mare').split('/'),cur=()=>parts()[0];
-const P={mare:()=>pageMare(),uscite:pageUscite,nuova:()=>pageForm(),modifica:pageForm,gruppo:pageGruppo,uscita:pageUscita,permessi:pagePermessi,apnea:pageApnea,regole:pageRegole,profilo:pageProfilo};
-const menu=$('#menu'),mbtn=$('#mbtn'),openMenu=o=>{menu.hidden=!o;mbtn.setAttribute('aria-expanded',String(o))};
-$('#tell').addEventListener('click',e=>{if(e.target===e.currentTarget)e.currentTarget.close()});
-mbtn.onclick=()=>openMenu(menu.hidden);
-menu.addEventListener('click',e=>{if(e.target.closest('a'))openMenu(false)});
-document.addEventListener('click',e=>{if(!e.target.closest('header'))openMenu(false)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){openMenu(false);mbtn.focus()}});
+const P={mare:()=>pageMare(),nuova:()=>pageForm(),modifica:pageForm,gruppo:pageGruppo,uscita:pageUscita,permessi:pagePermessi,apnea:pageApnea,regole:pageRegole,profilo:pageMe,dati:pageProfilo};
+const bar=$('#bar');
 async function go(){
   $('#tell').open&&$('#tell').close();
   if(leave&&location.hash!==last){if(!leave()){history.replaceState(null,'',last||'#mare');return}leave=null}
-  openMenu(false);if(!ready()&&cur()!=='profilo')history.replaceState(null,'','#profilo');mbtn.hidden=!ready();
-  last=location.hash;const[k,id]=parts(),tab=['nuova','modifica','uscita'].includes(k)?'uscite':k;
-  document.querySelectorAll('#menu a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  if(cur()==='uscite'||!ready()&&cur()!=='profilo')history.replaceState(null,'','#profilo');bar.hidden=!ready();
+  last=location.hash;const[k,id]=parts(),tab=['modifica','uscita','dati'].includes(k)?'profilo':P[k]?k:'mare';
+  document.querySelectorAll('#bar a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   view.dataset.page='';scrollTo(0,0);
   try{await (P[k]||P.mare)(id)}catch(e){console.error(e);view.replaceChildren(h('h1',{},'Qualcosa non va'),h('p',{},'Non riesco ad aprire questa pagina. Se stai usando la navigazione privata, prova in una finestra normale.'),h('button',{onclick:go},'Riprova'))}
 }
-$('#menu a[href="#gruppo"]').hidden=!G.on();
-document.addEventListener('gsync',async()=>{const e=$('#gst');if(!e||cur()!=='uscita')return;const o=await trips.get(parts()[1]);if(o?.share&&o.sent===G.mark(o))e.textContent='Condivisa con il gruppo.'});
+$('#bar a[href="#gruppo"]').hidden=!G.on();
+document.addEventListener('gsync',async()=>{const e=$('#gst');if(!e||cur()!=='uscita')return;const o=await trips.get(parts()[1]);if(o?.share&&o.sent===G.mark(o))e.textContent=o.only?'Il gruppo vede solo la foto.':'Condivisa con il gruppo.'});
 addEventListener('online',()=>G.sync());
 addEventListener('hashchange',go);go();G.sync();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)return;G.sync();if(cur()==='mare')pageMare()});
