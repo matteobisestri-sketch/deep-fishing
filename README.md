@@ -2,7 +2,8 @@
 Sito-app per pesca subacquea e con la canna, tra La Spezia e Sestri Levante.
 Online: https://matteobisestri-sketch.github.io/deep-fishing/ (ogni push su `main` la aggiorna)
 
-- `logic.js`: zone, taglie, giudizio meteo, stima della pescosità, permessi, lettura dei file UDDF
+- `areas.js`: tratti di costa di tutte le regioni (zona del profilo)
+- `logic.js`: punti precisi tra Lerici e Sestri, spiegazioni dei dati, taglie, giudizio meteo, stima della pescosità, permessi, lettura dei file UDDF
 - `app.js`: pagine e archivio sul telefono
 - `avvisi.json`: restrizioni temporanee trovate e data dell'ultimo controllo
 - `sw.js`: uso senza connessione (cambia il nome della cache a ogni versione)

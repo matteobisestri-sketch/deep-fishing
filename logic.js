@@ -54,6 +54,46 @@ function judge(r,mode,rows,sun){
   if(mode==='sub'&&s&&(r.t<s.rise||r.t+3600>s.set))up(2,'La pesca subacquea è vietata dal tramonto all’alba');
   return{lv,why};
 }
+/* Spiegazioni dei singoli dati: indicazioni generali, coerenti con le soglie del giudizio. */
+function explain(k,r,mode,x){
+  const S=mode==='sub',l=LIM[mode],n=num,w=r.wave_height,sw=r.swell_wave_height,sp=r.swell_wave_period,g=r.wind_gusts_10m,wd=dir(r.wind_direction_10m);
+  const cur=r.ocean_current_velocity==null?null:r.ocean_current_velocity/1.852,reach=t=>Math.round(.78*t*t),lev=(v,a,b)=>v==null?-1:v>b?2:v>a?1:0;
+  const E={
+  wave(){const v=lev(w,...l.wave);return{lv:v,t:['Onda gestibile per questa pesca.','Onda da prendere con cautela.','Troppa onda per uscire.'][v],
+    why:['È l’altezza media delle onde più alte: ogni tanto ne arriva una quasi doppia.','Il periodo è il tempo tra un’onda e l’altra. Corto vuol dire mare ripido e disordinato; lungo vuol dire onde con più forza sugli scogli.'],
+    good:S?['Un po’ di movimento e di schiuma aiuta: saraghi e spigole si avvicinano alla riva per mangiare e ti vedono meno.','La scaduta, cioè il mare che cala dopo una mareggiata, è spesso il momento migliore se l’acqua non è troppo torbida.']:['Mare mosso o in scaduta è buono per spigola e sarago: la schiuma li copre e stacca il cibo dagli scogli.','Mare calmo è meglio per orate, calamari e seppie.'],
+    bad:S?['La risacca ti sbatte sugli scogli e rende difficile entrare e uscire.','L’onda alza sabbia: vedi meno, e per il compagno è più difficile seguirti.']:['Sugli scogli bagnati un’onda più grande può portarti via.','La lenza si muove di continuo e senti meno le mangiate.']}},
+  swell(){const v=sw==null?-1:sw>.4&&sp>=8?2:sw>.4||(sw>.2&&sp>=8)?1:0;return{lv:v,t:['Mare lungo debole.','Mare lungo presente: guarda bene la risacca prima di entrare.','Mare lungo con forza: risacca pericolosa vicino agli scogli.'][v],
+    why:['Sono onde nate lontano, che arrivano anche senza vento. Il mare può sembrare tranquillo e poi alzarsi all’improvviso sugli scogli.',sp?`Con un periodo di ${n(sp,0)} s il movimento può arrivare fino a circa ${reach(sp)} m di profondità, sempre più debole scendendo.`:null],
+    good:['Un mare lungo basso e regolare muove il cibo e tiene attivi i pesci sotto costa.'],
+    bad:S?['In basso fondo ti sposta avanti e indietro: è difficile stare fermi all’aspetto e pericoloso entrare in tana.','Tra una serie e l’altra ci sono pause. Osserva il mare almeno dieci minuti prima di entrare.']:['Le onde grandi arrivano a serie. Osserva lo scoglio almeno dieci minuti e resta lontano dalla parte bagnata.']}},
+  wind(){const v=lev(g,...l.gust),land=x.lig&&['N','NE'].includes(wd),seaw=x.lig&&['S','SO','SE','O'].includes(wd);return{lv:v,t:['Vento gestibile.','Vento da prendere con cautela.','Troppo vento.'][v],
+    why:['Il vento crea l’onda corta e sposta te, la barca e la lenza. Contano soprattutto le raffiche.',land?`Ora viene da ${wd}, in genere da terra: vicino a riva il mare resta più piatto, ma ti spinge verso il largo.`:seaw?`Ora viene da ${wd}, in genere dal mare: qui alza onda sulla costa e può sporcare l’acqua.`:`Ora viene da ${wd}. Se soffia da terra spiana il mare sotto riva ma spinge al largo; se soffia dal mare alza onda.`],
+    good:S?['Un vento leggero increspa la superficie e ti rende meno visibile.','Scegli il lato della costa riparato dal vento.']:['Un vento leggero increspa l’acqua e rende i pesci meno sospettosi.','Con vento moderato dal mare la spigola può avvicinarsi a riva.'],
+    bad:S?['Con vento da terra tornare a riva può diventare molto faticoso: resta vicino.','La boa viene trascinata e le barche ti vedono peggio tra le onde.']:['Lanciare diventa difficile e la lenza fa pancia.','Con temporali vicini metti via la canna.']}},
+  current(){const v=lev(cur,.4,.8);return{lv:v,t:['Corrente debole al largo.','Corrente che si sente: nuotarci contro stanca.','Corrente forte: rischi di non riuscire a tornare.'][v],
+    why:['È la corrente stimata al largo, in superficie. Vicino a punte, secche e canali può essere molto diversa.','Per capire: 1 nodo è circa mezzo metro al secondo, più o meno quanto nuoti con le pinne senza forzare.'],
+    good:S?['Porta cibo e concentra il pesce piccolo, e quindi i predatori come il dentice, sul lato della secca che la riceve.']:['Un po’ di corrente porta in giro l’odore dell’esca e tiene attivi i pesci.'],
+    bad:S?['Parti sempre contro corrente, così al ritorno ti aiuta.','Se devi pinneggiare per stare fermo, consumi ossigeno e recuperi male: cambia posto.']:['Sposta il piombo e aggroviglia i terminali: serve più peso.']}},
+  water(){const t=r.sea_surface_temperature,v=t==null?-1:S&&t<15?1:0;return{lv:v,t:t==null?null:S?(t<15?'Acqua fredda: muta spessa e uscita più corta.':t<20?'Acqua fresca: serve una muta adeguata.':'Temperatura comoda in superficie.'):`Acqua a ${n(t)} °C in superficie.`,
+    why:['La temperatura cambia dove stanno i pesci e quanto mangiano. Sotto la superficie può essere più fredda, soprattutto d’estate.'],
+    good:['I dentici si avvicinano alla costa quando l’acqua si scalda, in primavera.','Calamari e spigole rendono bene anche nei mesi freddi.'],
+    bad:S?['Il freddo accorcia l’apnea e la lucidità. Se tremi, esci subito.']:['Gli sbalzi improvvisi possono rendere i pesci svogliati per qualche giorno.']}},
+  air(){const rain=r.precipitation||0;return{lv:r.weather_code>=95?2:rain>1?1:0,t:r.weather_code>=95?'Temporali previsti: resta a terra.':rain>1?'Pioggia prevista in quest’ora.':'Niente pioggia importante in quest’ora.',
+    why:['Nuvole e pioggia cambiano la luce e la limpidezza dell’acqua.'],good:['Il cielo coperto allunga le ore buone per i pesci che evitano la luce, come la spigola.','Dopo la pioggia le foci attirano le spigole.'],
+    bad:[S?'Vicino alle foci l’acqua torbida toglie visibilità e può essere sporca.':'Con i fulmini la canna è pericolosa: smetti subito.','Fuori dall’acqua, vento e aria fredda ti raffreddano in fretta.']}},
+  tide(){return{lv:null,t:x.range==null?null:`Oggi il livello cambia di circa ${n(x.range,0)} cm.`,why:['Qui la marea è piccola, spesso 20–30 cm. Contano anche vento e pressione, che possono alzare o abbassare il mare più della marea.'],
+    good:['L’acqua che sale copre gli scogli bassi e può portare i pesci a mangiare più vicino a riva.','Il momento in cui il livello cambia è spesso più attivo di quando è fermo.'],
+    bad:S?['Con acqua bassa e onda, lo scoglio da cui sei entrato può essere più difficile per uscire.']:['Con acqua che sale controlla che la via di ritorno non finisca sott’acqua.']}},
+  press(){return{lv:null,t:x.dp==null?null:x.dp<=-1.5?'Sta scendendo: il tempo può peggiorare.':x.dp>=1.5?'Sta salendo: il tempo tende a stabilizzarsi.':'È stabile.',why:['Conta soprattutto come cambia. Se scende in fretta, di solito arrivano vento e onda.'],
+    good:['Quando cala, spigole e saraghi tendono a muoversi di più per mangiare.',S?'Con pressione alta e mare calmo i saraghi stanno più spesso in tana.':'Con pressione stabile e bel tempo provano bene calamari e orate.'],bad:['Un calo di 3 hPa o più in 3 ore è un segnale per rientrare.']}},
+  sun(){return{lv:null,t:x.sun?`Alba alle ${hm(x.sun.rise)}, tramonto alle ${hm(x.sun.set)}.`:null,why:['Alba e tramonto sono i momenti in cui molti pesci cacciano: la luce bassa li copre.'],
+    good:S?['La prima ora dopo l’alba è spesso la migliore, con meno barche in giro.']:['Dal tramonto alla prima ora di buio è il momento dei calamari.'],
+    bad:S?['La pesca subacquea è permessa solo dall’alba al tramonto: calcola il tempo per uscire dall’acqua.']:['Al buio porta una luce frontale e non andare da solo sugli scogli.']}},
+  moon(){return{lv:null,t:x.moon?`${x.moon.name}: parte illuminata ${x.moon.light}%.`:null,why:['La luna cambia la luce di notte e un po’ la marea. Qui l’effetto sulla marea è piccolo.'],
+    good:S?['Per la pesca subacquea, che è solo di giorno, conta poco: guarda prima onda e visibilità.']:['Con luna nuova i calamari si radunano sotto le luci del porto.','Con luna piena si spargono: prova scogliere e punte.'],bad:['Tra pescatori se ne parla molto, ma le prove sono deboli: non sceglierla mai al posto di un mare sicuro.']}}};
+  const e=E[k]();e.why=e.why.filter(Boolean);return e;
+}
 function best(rows,d,mode,sun,from=0){ // finestra più lunga di ore favorevoli
   let b=null,c=null;
   for(const r of rows.filter(x=>x.day===d&&x.t+3600>from)){
@@ -151,5 +191,5 @@ function analyse(dp){
   return{n:dp.length,max:Math.max(...dp.map(x=>x.max)),long:Math.max(...dp.map(x=>x.dur)),avg:dp.reduce((a,x)=>a+x.dur,0)/dp.length,short:r.filter(x=>x.rest<2*x.dur).length,withRest:r.length};
 }
 const mmss=s=>`${Math.floor(Math.round(s)/60)}:${p2(Math.round(s)%60)}`;
-return{fish,fishHours,daysTo,addDays,km,PERMITS,permitState,ics,SPOTS,SPECIES,RECF,dir,day,hm,hour,num,merge,moon,judge,best,checks,dips,parseUDDF,analyse,mmss,TZ};
+return{explain,fish,fishHours,daysTo,addDays,km,PERMITS,permitState,ics,SPOTS,SPECIES,RECF,dir,day,hm,hour,num,merge,moon,judge,best,checks,dips,parseUDDF,analyse,mmss,TZ};
 })();

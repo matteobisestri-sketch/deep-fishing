@@ -19,7 +19,7 @@
 <body>
 <header>
   <b>Deep Fishing</b>
-  <button id="mbtn" aria-expanded="false" aria-controls="menu" hidden>Menu</button>
+  <button id="mbtn" aria-expanded="false" aria-controls="menu" aria-label="Menu" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   <nav id="menu" aria-label="Sezioni" hidden>
     <a href="#mare">Mare</a>
     <a href="#uscite">Uscite</a>
@@ -30,6 +30,7 @@
   </nav>
 </header>
 <main id="view" tabindex="-1"></main>
+<dialog id="tell" aria-labelledby="tellh"></dialog>
 <div id="load" role="status" hidden>
   <svg viewBox="0 0 320 170" aria-hidden="true">
     <path class="wave" d="M-40 22q20-14 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0"/>
@@ -48,6 +49,7 @@
   <p></p>
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
+<script src="areas.js"></script>
 <script src="logic.js"></script>
 <script src="app.js"></script>
 </body>
