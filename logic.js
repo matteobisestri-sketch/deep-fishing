@@ -191,5 +191,5 @@ function analyse(dp){
   return{n:dp.length,max:Math.max(...dp.map(x=>x.max)),long:Math.max(...dp.map(x=>x.dur)),avg:dp.reduce((a,x)=>a+x.dur,0)/dp.length,short:r.filter(x=>x.rest<2*x.dur).length,withRest:r.length};
 }
 const mmss=s=>`${Math.floor(Math.round(s)/60)}:${p2(Math.round(s)%60)}`;
-return{explain,fish,fishHours,daysTo,addDays,km,PERMITS,permitState,ics,SPOTS,SPECIES,RECF,dir,day,hm,hour,num,merge,moon,judge,best,checks,dips,parseUDDF,analyse,mmss,TZ};
+return{explain,fish,fishHours,daysTo,addDays,km,PERMITS,permitState,ics,SPOTS,SPECIES,FISH,RECF,dir,day,hm,hour,num,merge,moon,judge,best,checks,dips,parseUDDF,analyse,mmss,TZ};
 })();

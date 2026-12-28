@@ -286,6 +286,10 @@ async function shrink(file,max=1280){
 }
 const opt=(v,t,sel)=>h('option',{value:v,selected:v===sel},t);
 const mapLink=p=>A(`https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${p[0]},${p[1]}`,'Vedi sulla mappa');
+// Pesce cercato: nomi di FISH (con «Sarago» unico), poi le altre specie
+const ANYFISH='Nessuno in particolare',WANT=()=>[...L.FISH.map(f=>f.n),...Object.keys(L.SPECIES).filter(s=>s!=='Altro'&&!s.startsWith('Sarago')&&!L.FISH.some(f=>f.n===s)).sort(),'Altro'];
+const SEEN=[['','Non saprei'],['no','No, nessuno'],['pochi','Sì, pochi'],['tanti','Sì, tanti']];
+const wantText=o=>!o.target?'':o.target===ANYFISH?'Nessun pesce cercato in particolare':`Pesce cercato: ${o.target.toLowerCase()}${{no:', non visto',pochi:', visti pochi',tanti:', visti tanti'}[o.seen]||''}`;
 async function pageForm(id){
   const old=id?await trips.get(id):null;if(id&&!old){location.hash='profilo';return}
   if(cur()!==(id?'modifica':'nuova'))return;
@@ -305,10 +309,12 @@ async function pageForm(id){
   let pos=o.pos||null;const gpsTxt=h('span',{role:'status',className:'small'}),drawPos=()=>gpsTxt.replaceChildren(...(pos?[mapLink(pos),' ',h('button',{type:'button',onclick:()=>{pos=null;dirty=true;drawPos()}},'Togli')]:[]));
   const gpsBtn=h('button',{type:'button',onclick:()=>{if(!navigator.geolocation)return toast('Questo telefono non dà la posizione.');gpsTxt.textContent='Cerco la posizione…';
     navigator.geolocation.getCurrentPosition(g=>{pos=[+g.coords.latitude.toFixed(5),+g.coords.longitude.toFixed(5)];dirty=true;drawPos()},()=>{drawPos();toast('Posizione non disponibile. Controlla i permessi di Safari o scrivi il luogo a mano.')},{enableHighAccuracy:true,timeout:15000})}},'Usa la mia posizione');drawPos();
+  const showSeen=()=>{seenL.hidden=!target.value||target.value===ANYFISH},target=h('select',{onchange:showSeen},opt('','Scegli',o.target||''),opt(ANYFISH,ANYFISH,o.target),WANT().map(x=>opt(x,x,o.target))),seenL=I('seen','Ne hai visti in acqua, anche senza prenderli?',h('select',{},SEEN.map(([k,t])=>opt(k,t,o.seen||''))));showSeen();
   const form=h('form',{oninput:()=>dirty=true,onsubmit:async e=>{e.preventDefault();if(busy)return toast('Un momento, sto ancora lavorando.');
       if(G.group()&&level.value==='foto'&&!photos.length)return toast('Per condividere solo la foto, aggiungine una.');
       const n={...o,photos,pos};for(const k in F)n[k]=F[k].value.trim();
       n.catches=[...list.querySelectorAll('.catch')].map(r=>Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value]))).filter(c=>+c.n>0);
+      if(!n.target||n.target===ANYFISH)n.seen='';
       n.place=n.place||(spotOf(n.spot)?.custom?spotOf(n.spot).n:'');
       if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){busy++;try{n.sea=await seaAt(spotOf(n.spot),n)}finally{busy--}}
       const ago=L.daysTo(n.date,L.day(now()));if(!old)n.late=ago>2?ago:null;n.mod=Date.now();if(G.group()){const v=level.value;n.share=v!=='no';n.only=v==='foto';n.open=v==='tutto'}
@@ -318,6 +324,7 @@ async function pageForm(id){
     h('p',{className:'dim small'},'Puoi registrare anche pescate vecchie. Metti almeno l’ora indicativa: serve a recuperare il mare di quel giorno.'),
     I('type','Tipo di pesca',h('select',{},opt('sub','Subacquea',o.type),opt('canna','Canna',o.type))),
     I('spot','Zona',h('select',{},opt('','Altra zona',o.spot),h('optgroup',{label:'Le tue zone'},homeSpots().map(s=>opt(s.id,s.n,o.spot))),zoneOpts(homeSpots().some(s=>s.id===o.spot)?null:o.spot))),
+    I('target','Che pesce cercavi? (facoltativo)',target),seenL,
     I('place','Luogo preciso',h('input',{value:o.place||'',maxLength:80,autocomplete:'off',placeholder:'Es. scogli a destra della spiaggia'})),
     h('div',{className:'row'},gpsBtn,gpsTxt),
     I('vis','Visibilità in acqua, metri',h('input',{type:'number',inputMode:'decimal',min:0,step:'any',value:o.vis||''})),
@@ -339,7 +346,7 @@ async function pageUscita(id){
     Array.isArray(o.pos)&&o.pos.every(Number.isFinite)&&h('p',{},mapLink(o.pos)),
     G.group()&&h('p',{className:'dim',id:'gst'},o.share?(o.sent===G.mark(o)?(o.only?'Il gruppo vede solo la foto.':'Condivisa con il gruppo.'):'Si caricherà nel gruppo appena possibile.'):'Non condivisa con il gruppo.'),
     w.length&&h('div',{className:'ban'},h('h3',{},'Da controllare'),h('ul',{className:'plain'},w.map(x=>h('li',{},x)))),
-    h('h2',{},'Catture'),o.catches?.length?h('ul',{className:'plain'},o.catches.map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),
+    h('h2',{},'Catture'),o.catches?.length?h('ul',{className:'plain'},o.catches.map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),o.target&&h('p',{},wantText(o)),
     o.sea&&h('section',{},h('h2',{},'Il mare all’inizio'),h('dl',{className:'tiles'},T('Onda',L.num(o.sea.wave)+' m',`periodo ${L.num(o.sea.period,0)} s`),T('Raffiche',L.num(o.sea.gust,0)+' nodi','da '+L.dir(o.sea.wdir)),T('Acqua',o.sea.temp==null?'–':L.num(o.sea.temp)+' °C'),T('Pressione',L.num(o.sea.press,0)+' hPa'),o.sea.fish!=null&&T('Pescosità stimata',o.sea.fish+' su 100'))),
     !a&&(o.wn||o.wmax||o.wlong)&&h('section',{},h('h2',{},'I tuffi'),h('dl',{className:'tiles'},o.wn&&T('Tuffi',o.wn),o.wmax&&T('Più profondo',L.num(+o.wmax)+' m'),o.wlong&&T('Più lungo',L.mmss(+o.wlong)))),
     a&&h('section',{},h('h2',{},'Tuffi dall’orologio'),h('dl',{className:'tiles'},T('Tuffi',a.n,'oltre 1 metro'),T('Più profondo',L.num(a.max)+' m'),T('Più lungo',L.mmss(a.long)),T('Durata media',L.mmss(a.avg))),
