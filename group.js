@@ -58,7 +58,7 @@ const G=(()=>{
   const mark=o=>`${group()?.id}:${auth()?.uid}:${o.mod||0}`;
   function pack(o){ // luogo preciso e commenti solo se chi pesca lo ha scelto
     const np=Math.min(MAXP,(o.photos||[]).length);if(o.only)return{only:true,np};
-    const s=spotOf(o.spot),p=Object.fromEntries([...KEEP,...(o.open?['place','pos','notes']:[])].filter(k=>o[k]!=null&&o[k]!==''&&o[k]!==false).map(k=>[k,o[k]]));
+    const s=tripSpot(o),p=Object.fromEntries([...KEEP,...(o.open?['place','pos','notes']:[])].filter(k=>o[k]!=null&&o[k]!==''&&o[k]!==false).map(k=>[k,o[k]]));
     if(s)Object.assign(p,{spot:s.id,zone:s.n,at:[s.lat,s.lon]});
     if(s?.custom&&!o.open&&p.place===s.n)delete p.place;
     return{...p,np};

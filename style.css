@@ -141,3 +141,4 @@ h3{font-family:var(--hand);font-size:20px}.grid button{font-family:inherit}.grid
 .grid{margin-top:-14px}
 .dyes{display:flex;gap:10px;margin:6px 0 14px}.dyes button{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;border:3px solid var(--bg)}.dyes button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
 #bar a{position:relative}#bar .dot::after{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:var(--no);border:2px solid var(--card)}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}.quick[hidden]{display:none}.quick button{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:22px}

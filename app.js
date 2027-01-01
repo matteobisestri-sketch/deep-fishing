@@ -14,6 +14,8 @@ let tT;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 const now=()=>Date.now()/1000;
 const longDay=d=>new Date(d+'T12:00:00').toLocaleDateString('it-IT',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const mine=()=>ls.get('spots',[]),allSpots=()=>[...AREAS,...L.SPOTS,...mine()],spotOf=id=>allSpots().find(s=>s.id===id);
+// La pescata si porta dietro la zona cercata (geo): l'elenco delle cercate ne tiene solo sei
+const tripSpot=o=>spotOf(o.spot)||(o.geo?.id===o.spot&&o.spot?o.geo:null),abroad=s=>!!(s?.cc&&s.cc!=='IT');
 const A=(u,t)=>h('a',{href:u,target:'_blank',rel:'noopener'},t),dmy=d=>d.split('-').reverse().join('/');
 const prof=()=>ls.get('profile',{}),ready=()=>{const p=prof();return!!(p.name&&spotOf(p.zone))};
 
@@ -39,15 +41,18 @@ async function loading(text,job){ // compare solo se l'attesa si nota, e resta a
 }
 
 /* ---------- ricerca zona ---------- */
+const CODES=/^(PPL|ISL|CAPE|BCH|PRT|HBR|BAY|PT|ADM4)/,med=x=>x.latitude>30&&x.latitude<47.5&&x.longitude>-7&&x.longitude<37;
 function finder(onPick){
-  const inp=h('input',{type:'search',placeholder:'Cerca un’altra località in Italia','aria-label':'Cerca una località',autocomplete:'off',enterKeyHint:'search'}),out=h('div',{role:'status'});
+  const inp=h('input',{type:'search',placeholder:'Scrivi il paese, es. Calvi','aria-label':'Cerca una località, anche all’estero',autocomplete:'off',enterKeyHint:'search'}),out=h('div',{role:'status'});
   const run=async()=>{const q=inp.value.trim();if(q.length<2)return out.replaceChildren(h('p',{className:'small'},'Scrivi almeno due lettere.'));inp.blur();
     try{
-      const j=await loading('Cerco '+q+'…',getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=it&format=json&countryCode=IT`)),r=j.results||[];
+      const j=await loading('Cerco '+q+'…',getJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=20&language=it&format=json`));
+      // prima il Mediterraneo; via le isole enormi, il cui centro è in montagna
+      const r=(j.results||[]).filter(x=>!x.feature_code||CODES.test(x.feature_code)&&!(x.feature_code==='ISL'&&x.population>1e5)).sort((a,b)=>med(b)-med(a)).slice(0,6);
       out.replaceChildren(...(r.length?r.map(x=>h('button',{type:'button',className:'card',onclick:()=>{
-        const near=[...L.SPOTS,...AREAS].find(s=>s.n===x.name&&L.km(s.lat,s.lon,x.latitude,x.longitude)<20),s=near||{id:'x'+x.id,n:x.name,lat:+x.latitude.toFixed(3),lon:+x.longitude.toFixed(3),custom:true};
+        const out_=x.country_code&&x.country_code!=='IT',near=[...L.SPOTS,...AREAS].find(s=>s.n===x.name&&L.km(s.lat,s.lon,x.latitude,x.longitude)<20),s=near||{id:'x'+x.id,n:x.name+(out_&&x.admin1&&x.admin1!==x.name?', '+x.admin1:''),lat:+x.latitude.toFixed(3),lon:+x.longitude.toFixed(3),custom:true,...(out_?{cc:x.country_code,land:x.country||'',tz:x.timezone}:{})};
         if(!near){const old=mine(),keep=[s,...old.filter(o=>o.id!==s.id)].slice(0,6);old.filter(o=>!keep.some(k=>k.id===o.id)).forEach(o=>localStorage.removeItem('fc:'+o.id));ls.set('spots',keep)}
-        inp.value='';out.replaceChildren();onPick(s)}},h('b',{},x.name),h('span',{className:'dim'},' '+[x.admin2,x.admin1].filter(Boolean).join(', ')))):[h('p',{},'Nessuna località trovata. Prova con il nome del comune.')]));
+        inp.value='';out.replaceChildren();onPick(s)}},h('b',{},x.name),h('span',{className:'dim'},' '+[x.admin2,x.admin1,x.country_code!=='IT'&&x.country].filter((v,i,a)=>v&&a.indexOf(v)===i).join(', ')))):[]),h('p',{className:'small dim'},(r.length?'Non è quella giusta? ':'Nessuna località trovata. ')+'Scrivi il paese sulla costa più vicino, non la regione: per la Corsica, per esempio, Calvi o Bonifacio.'));
     }catch{out.replaceChildren(h('p',{},'La ricerca non risponde. Controlla la connessione e riprova.'))}};
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run()}});
   return h('div',{className:'finder',role:'search'},h('div',{className:'find'},inp,h('button',{type:'button',onclick:run},'Cerca')),out);
@@ -58,7 +63,9 @@ const FONTI=[['Ordinanze della Guardia Costiera','https://www.guardiacostiera.go
 let avv=null;
 async function avvisi(){try{const r=await fetch('avvisi.json',{cache:'no-cache'});if(r.ok){avv=await r.json();dots()}}catch{}return avv}
 function askAI(spot,day){
-  const q=`Sto per andare a pescare in mare (sportiva, in apnea o con la canna) il ${dmy(day)} nella zona di ${spot.n} (coordinate ${spot.lat}, ${spot.lon}). Cerca sul web se ci sono restrizioni valide quel giorno.
+  const q=abroad(spot)?`Sto per andare a pescare in mare (sportiva, in apnea o con la canna) il ${dmy(day)} nella zona di ${spot.n}, ${spot.land} (coordinate ${spot.lat}, ${spot.lon}). Arrivo dall’Italia. Cerca sul web le regole e le restrizioni valide quel giorno.
+Controlla le fonti ufficiali del posto: autorità marittima, ministero, comune, aree marine protette e parchi.
+Rispondi in italiano semplice e breve. Prima riga: "Restrizioni trovate", "Nessuna restrizione temporanea trovata" oppure "Non sono riuscito a verificare". Poi: 1) divieti temporanei di quel giorno, con orari, area e link; 2) licenze, assicurazioni o registrazioni che servono a un turista; 3) divieti fissi, distanze, taglie e quantità; 4) quali fonti ufficiali non hai potuto leggere. Non scrivere che non ci sono restrizioni se non hai potuto leggere le fonti ufficiali.`:`Sto per andare a pescare in mare (sportiva, in apnea o con la canna) il ${dmy(day)} nella zona di ${spot.n} (coordinate ${spot.lat}, ${spot.lon}). Cerca sul web se ci sono restrizioni valide quel giorno.
 Controlla: ordinanze della Capitaneria di porto competente (guardiacostiera.gov.it/portale/ordinanze/elenco), avvisi ai naviganti, sito del comune e dei comuni vicini, eventuali aree marine protette e parchi, notizie locali recenti.
 Rispondi in italiano semplice e breve. Prima riga: "Restrizioni trovate", "Nessuna restrizione temporanea trovata" oppure "Non sono riuscito a verificare". Poi: 1) divieti temporanei di quel giorno, con orari, area esatta e link al documento; 2) divieti fissi della zona; 3) quali fonti ufficiali non hai potuto leggere. Se un’ordinanza vecchia potrebbe essere già finita, controllalo. Non scrivere che non ci sono restrizioni se non hai potuto leggere le fonti ufficiali.`;
   ls.set('verif',{spot:spot.id,day,at:Date.now()});
@@ -75,7 +82,7 @@ function boxVerifica(spot){
     h('div',{className:'seg',role:'group','aria-label':'Giorno'},[[today,'Oggi'],[tom,'Domani']].map(([k,n])=>h('button',{'aria-pressed':String(k===d),onclick:()=>{st.rday=k;pageRegole()}},n))),
     h('button',{className:'primary',onclick:()=>{askAI(spot,d);pageRegole()}},'Verifica restrizioni'),
     h('p',{className:'small dim',style:'margin:10px 0 0'},same?`Verifica aperta ${L.day(v.at/1000)===today?'oggi':'ieri'} alle ${L.hm(v.at/1000)} per ${spot.n}. Conta la risposta che hai letto lì.`:`Per ${spot.n}. Si apre Claude con la domanda già scritta: premi invio e leggi la risposta. Serve un account.`),
-    h('p',{style:'margin:10px 0 0'},'Senza account: ',A(FONTI[0][1],'ordinanze ufficiali')));
+    abroad(spot)?'':h('p',{style:'margin:10px 0 0'},'Senza account: ',A(FONTI[0][1],'ordinanze ufficiali')));
   draw(avv);avvisi().then(draw);return h('div',{},box,known);
 }
 
@@ -92,8 +99,10 @@ const WX='temperature_2m,precipitation,cloud_cover,pressure_msl,wind_speed_10m,w
 const SEA='wave_height,wave_direction,wave_period,swell_wave_height,swell_wave_period,swell_wave_direction,ocean_current_velocity,ocean_current_direction,sea_surface_temperature,sea_level_height_msl';
 async function getJSON(u){const c=new AbortController(),t=setTimeout(()=>c.abort(),15000);try{const r=await fetch(u,{signal:c.signal});if(!r.ok)throw Error('HTTP '+r.status);return await r.json()}finally{clearTimeout(t)}}
 // Mare di un'uscita: previsioni salvate, altrimenti scaricate; per i giorni più vecchi usa gli archivi
+const offs=(tz,t)=>{try{const g=z=>Date.parse(new Date(t).toLocaleString('sv-SE',{timeZone:z}).replace(' ','T')+'Z');return g(tz)-g(L.TZ)}catch{return 0}};
+function toRome(sp,o){const t=Date.parse(`${o.date}T${o.start}:00Z`),d=sp.tz?offs(sp.tz,t):0;if(!d)return o;const x=new Date(t-d).toISOString();return{...o,date:x.slice(0,10),start:x.slice(11,16)}}
 async function seaAt(sp,o){
-  if(!sp||!o.start)return null;const H=+o.start.slice(0,2),hit=f=>f&&L.merge(f.wx,f.sea).rows.some(r=>r.day===o.date&&r.h===H),ago=L.daysTo(o.date,L.day(now()));
+  if(!sp||!o.start)return null;o=toRome(sp,o);const H=+o.start.slice(0,2),hit=f=>f&&L.merge(f.wx,f.sea).rows.some(r=>r.day===o.date&&r.h===H),ago=L.daysTo(o.date,L.day(now()));
   let f=ls.get('fc:'+sp.id);
   if(!hit(f)){f=null;try{f=await loading('Cerco il mare di quel giorno…',ago<=2?forecast(sp,true):archive(sp,o.date))}catch{}}
   if(!f)return null;const d=L.merge(f.wx,f.sea),r=d.rows.find(r=>r.day===o.date&&r.h===H);
@@ -186,6 +195,7 @@ async function pageMare(force){
   show(
     f.stale&&h('p',{className:'warn'},'Sei senza connessione o il servizio non risponde. Queste sono previsioni salvate.'),
     h('div',{className:'scroll',role:'group','aria-label':'Giorno'},days.map(d=>{const x=new Date(d+'T12:00:00');return h('button',{className:'day','aria-pressed':String(d===st.day),onclick:()=>{st.day=d;st.hour=null;pageMare()}},d===today?'Oggi':x.toLocaleDateString('it-IT',{weekday:'short'}),h('b',{},x.getDate()))})),
+    spot.tz&&offs(spot.tz,Date.now())!==0&&h('p',{className:'small dim'},'Gli orari sono in ora italiana.'),
     far>20&&h('p',{className:'warn'},`Il punto di mare più vicino con dati è a ${L.num(far,0)} km da ${spot.n}.`),
     modes(),
     !no&&h('p',{},b?h('span',{},'Mare migliore: ',h('b',{},`${L.hm(b.a)} – ${L.hm(b.z)}`)):'Nessuna finestra del tutto favorevole nelle ore che restano.',fb&&h('span',{},h('br'),'Pesci più attivi: ',h('b',{},'verso le '+L.hm(fb.t)),` (stima ${fb.label.toLowerCase()})`)),
@@ -287,7 +297,14 @@ async function shrink(file,max=1280){
 const opt=(v,t,sel)=>h('option',{value:v,selected:v===sel},t);
 const mapLink=p=>A(`https://maps.apple.com/?ll=${p[0]},${p[1]}&q=${p[0]},${p[1]}`,'Vedi sulla mappa');
 // Pesce cercato: nomi di FISH (con «Sarago» unico), poi le altre specie
-const ANYFISH='Nessuno in particolare',WANT=()=>[...L.FISH.map(f=>f.n),...Object.keys(L.SPECIES).filter(s=>s!=='Altro'&&!s.startsWith('Sarago')&&!L.FISH.some(f=>f.n===s)).sort(),'Altro'];
+const ANYFISH='Nessuno in particolare',az=(a,b)=>a.localeCompare(b,'it'),BASE=Object.keys(L.SPECIES);
+function species(ts){ // nomi scritti a mano nelle uscite, tue e del gruppo
+  const f=ls.get('gfeed'),m=new Map();for(const o of[...ts,...(Array.isArray(f?.trips)?f.trips:[])])for(const n of[...(o.catches||[]).map(c=>c.sp),o.target])if(typeof n==='string'&&n&&n!==ANYFISH&&n!=='Sarago'&&!BASE.includes(n)&&!m.has(n.toLowerCase()))m.set(n.toLowerCase(),n.slice(0,40));
+  const own=[...m.values()],sort=l=>[...new Set(l)].filter(x=>x!=='Altro').sort(az).concat('Altro');
+  return{all:sort([...BASE,...own]),want:sort([...L.FISH.map(x=>x.n),...BASE.filter(x=>!x.startsWith('Sarago')),...own])};
+}
+// Ultimi tre valori diversi di un campo, dal più recente
+const recent=(ts,k,ok=()=>true)=>{const r=[];for(const o of[...ts].sort((a,b)=>(b.mod||0)-(a.mod||0))){const v=String(o[k]??'').trim();if(v&&ok(o)&&!r.some(x=>x.toLowerCase()===v.toLowerCase()))r.push(v);if(r.length===3)break}return r};
 const SEEN=[['','Non saprei'],['no','No, nessuno'],['pochi','Sì, pochi'],['tanti','Sì, tanti']];
 const wantText=o=>!o.target?'':o.target===ANYFISH?'Nessun pesce cercato in particolare':`Pesce cercato: ${o.target.toLowerCase()}${{no:', non visto',pochi:', visti pochi',tanti:', visti tanti'}[o.seen]||''}`;
 // Nome scritto a mano: maiuscola iniziale, e se è un pesce della lista usa quel nome, così i conti tornano
@@ -297,7 +314,7 @@ function other(sel,val,list){ // casella che compare scegliendo «Altro»
   if(own)sel.value='Altro';sel.addEventListener('change',()=>{show();if(!el.hidden)inp.focus()});show();return{el,get:()=>sel.value==='Altro'?fishName(inp.value,list):sel.value};
 }
 async function pageForm(id){
-  const old=id?await trips.get(id):null;if(id&&!old){location.hash='profilo';return}
+  const past=await trips.all(),sps=species(past),old=id?await trips.get(id):null;if(id&&!old){location.hash='profilo';return}
   if(cur()!==(id?'modifica':'nuova'))return;
   const ag=!old&&st.again;st.again=null;
   const o=old||{id:uid(),date:L.day(now()),start:'',end:'',type:st.mode,spot:st.spot,catches:[],photos:[],notes:'',...ag};
@@ -305,36 +322,45 @@ async function pageForm(id){
   const photos=[...(o.photos||[])],F={};let dirty=false,busy=0;
   const I=(k,label,el)=>{F[k]=el;return h('label',{},label,el)};
   const list=h('div'),ph=h('div',{className:'photos'});
-  const addCatch=(c={sp:'Spigola',n:1,kg:'',cm:''})=>{const all=Object.keys(L.SPECIES),sp=h('select',{name:'sp'},all.map(s=>opt(s,s,c.sp))),ot=other(sp,c.sp,all),row=h('fieldset',{className:'catch'},h('legend',{},'Cattura'),
+  const addCatch=(c={sp:'',n:1,kg:'',cm:''})=>{const all=sps.all,sp=h('select',{name:'sp',required:true},opt('','Scegli',c.sp),all.map(s=>opt(s,s,c.sp))),ot=other(sp,c.sp,all),row=h('fieldset',{className:'catch'},h('legend',{},'Cattura'),
       h('label',{},'Specie',sp),ot.el,
       h('div',{className:'two'},h('label',{},'Quanti',h('input',{name:'n',type:'number',inputMode:'numeric',min:1,step:1,value:c.n})),h('label',{},'Peso totale, kg',h('input',{name:'kg',type:'number',inputMode:'decimal',min:0,step:'any',value:c.kg}))),
-      h('label',{},'Lunghezza del più piccolo, cm',h('input',{name:'cm',type:'number',inputMode:'decimal',min:0,step:'any',value:c.cm})),
+      h('label',{},'Lunghezza del più piccolo, cm (facoltativa)',h('input',{name:'cm',type:'number',inputMode:'decimal',min:0,step:'any',value:c.cm})),
       h('button',{type:'button',className:'danger',onclick:()=>{row.remove();dirty=true}},'Togli questa cattura'));row.sp=ot.get;list.append(row)};
   const drawPh=()=>ph.replaceChildren(...photos.map((p,i)=>h('div',{},h('img',{src:p,alt:'Foto '+(i+1)}),h('button',{type:'button',onclick:()=>{photos.splice(i,1);dirty=true;drawPh()}},'Togli'))));
   (o.catches||[]).forEach(addCatch);drawPh();
   let pos=o.pos||null;const gpsTxt=h('span',{role:'status',className:'small'}),drawPos=()=>gpsTxt.replaceChildren(...(pos?[mapLink(pos),' ',h('button',{type:'button',onclick:()=>{pos=null;dirty=true;drawPos()}},'Togli')]:[]));
   const gpsBtn=h('button',{type:'button',onclick:()=>{if(!navigator.geolocation)return toast('Questo telefono non dà la posizione.');gpsTxt.textContent='Cerco la posizione…';
     navigator.geolocation.getCurrentPosition(g=>{pos=[+g.coords.latitude.toFixed(5),+g.coords.longitude.toFixed(5)];dirty=true;drawPos()},()=>{drawPos();toast('Posizione non disponibile. Controlla i permessi di Safari o scrivi il luogo a mano.')},{enableHighAccuracy:true,timeout:15000})}},'Usa la mia posizione');drawPos();
-  const showSeen=()=>{seenL.hidden=!target.value||target.value===ANYFISH},target=h('select',{onchange:showSeen},opt('','Scegli',o.target||''),opt(ANYFISH,ANYFISH,o.target),WANT().map(x=>opt(x,x,o.target))),seenL=I('seen','Ne hai visti in acqua, anche senza prenderli?',h('select',{},SEEN.map(([k,t])=>opt(k,t,o.seen||'')))),tOther=other(target,o.target,WANT());showSeen();
+  const showSeen=()=>{seenL.hidden=!target.value||target.value===ANYFISH},target=h('select',{onchange:showSeen},opt('','Scegli',o.target||''),opt(ANYFISH,ANYFISH,o.target),sps.want.map(x=>opt(x,x,o.target))),seenL=I('seen','Ne hai visti in acqua, anche senza prenderli?',h('select',{},SEEN.map(([k,t])=>opt(k,t,o.seen||'')))),tOther=other(target,o.target,sps.want);showSeen();
+  // tasti con gli ultimi valori usati: un tocco e il campo è compilato
+  const quick=(k,ok,suf='')=>{const box=h('div',{className:'quick',role:'group','aria-label':'Usati di recente'}),draw=()=>{const l=recent(past.filter(x=>x.id!==id),k,ok);box.hidden=!l.length;box.replaceChildren(...l.map(v=>h('button',{type:'button',onclick:()=>{F[k].value=v;dirty=true}},v+suf)))};return{box,draw}};
+  const type=h('select',{onchange:()=>onType()},opt('sub','Subacquea',o.type),opt('canna','Canna',o.type)),qGear=quick('gear',x=>x.type===type.value),qVis=quick('vis',x=>x.type==='sub',' m');
+  const visL=I('vis','Visibilità in acqua, metri',h('input',{type:'number',inputMode:'decimal',min:0,step:'any',value:o.vis||''})),visBox=h('div',{},visL,qVis.box),onType=()=>{visBox.hidden=type.value==='canna';qGear.draw()};
+  // zona: «Altra zona» apre la ricerca, anche all'estero
+  let geo=o.geo||null;const have=new Set([...homeSpots(),...AREAS].map(s=>s.id)),spot=h('select',{onchange:()=>onSpot()},opt('','Altra zona, anche all’estero',o.spot),h('optgroup',{label:'Le tue zone'},homeSpots().map(s=>opt(s.id,s.n,o.spot)),o.spot&&!have.has(o.spot)&&tripSpot(o)&&opt(o.spot,tripSpot(o).n,o.spot)),zoneOpts(homeSpots().some(s=>s.id===o.spot)?null:o.spot));
+  const find=finder(s=>{if(![...spot.options].some(x=>x.value===s.id))spot.querySelector('optgroup').append(opt(s.id,s.n));spot.value=s.id;geo=s.custom?s:null;dirty=true;onSpot();toast('Zona scelta: '+s.n)}),onSpot=()=>{find.hidden=!!spot.value};onSpot();onType();qVis.draw();
   const form=h('form',{oninput:()=>dirty=true,onsubmit:async e=>{e.preventDefault();if(busy)return toast('Un momento, sto ancora lavorando.');
       if(G.group()&&level.value==='foto'&&!photos.length)return toast('Per condividere solo la foto, aggiungine una.');
       const n={...o,photos,pos};for(const k in F)n[k]=F[k].value.trim();
       n.catches=[...list.querySelectorAll('.catch')].map(r=>({...Object.fromEntries([...r.querySelectorAll('[name]')].map(x=>[x.name,x.value])),sp:r.sp()})).filter(c=>+c.n>0);
       n.target=tOther.get();if(!n.target||n.target===ANYFISH)n.seen='';
-      n.place=n.place||(spotOf(n.spot)?.custom?spotOf(n.spot).n:'');
-      if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){busy++;try{n.sea=await seaAt(spotOf(n.spot),n)}finally{busy--}}
+      if(!n.spot&&!confirm('Non hai scelto la zona. Vuoi salvare lo stesso? Senza zona l’app non può recuperare il mare.'))return;
+      if(n.type==='canna')n.vis='';n.geo=spotOf(n.spot)?.custom?spotOf(n.spot):geo?.id===n.spot?geo:null;
+      n.place=n.place||(tripSpot(n)?.custom?tripSpot(n).n:'');
+      if(!n.sea||n.date!==o.date||n.spot!==o.spot||n.start!==o.start||n.type!==o.type){busy++;try{n.sea=await seaAt(tripSpot(n),n)}finally{busy--}}
       const ago=L.daysTo(n.date,L.day(now()));if(!old)n.late=ago>2?ago:null;n.mod=Date.now();if(G.group()){const v=level.value;n.share=v!=='no';n.only=v==='foto';n.open=v==='tutto'}
       try{await trips.put(n);dirty=false;leave=null;G.sync();if(e.submitter?.value==='altra'){st.again={spot:n.spot,type:n.type,date:n.date};toast('Uscita salvata. Inserisci la prossima.');location.hash==='#nuova'?go():location.hash='nuova'}else{location.hash='uscita/'+n.id;toast('Uscita salvata.')}}catch{toast('Non riesco a salvare: lo spazio potrebbe essere finito. Togli qualche foto e riprova.')}}},
     I('date','Giorno',h('input',{type:'date',required:true,max:L.day(now()),value:o.date})),
     h('div',{className:'two'},I('start','Inizio',h('input',{type:'time',value:o.start||''})),I('end','Fine',h('input',{type:'time',value:o.end||''}))),
     h('p',{className:'dim small'},'Puoi registrare anche pescate vecchie. Metti almeno l’ora indicativa: serve a recuperare il mare di quel giorno.'),
-    I('type','Tipo di pesca',h('select',{},opt('sub','Subacquea',o.type),opt('canna','Canna',o.type))),
-    I('spot','Zona',h('select',{},opt('','Altra zona',o.spot),h('optgroup',{label:'Le tue zone'},homeSpots().map(s=>opt(s.id,s.n,o.spot))),zoneOpts(homeSpots().some(s=>s.id===o.spot)?null:o.spot))),
+    I('type','Tipo di pesca',type),
+    I('spot','Zona',spot),find,
     I('target','Che pesce cercavi? (facoltativo)',target),tOther.el,seenL,
     I('place','Luogo preciso',h('input',{value:o.place||'',maxLength:80,autocomplete:'off',placeholder:'Es. scogli a destra della spiaggia'})),
     h('div',{className:'row'},gpsBtn,gpsTxt),
-    I('vis','Visibilità in acqua, metri',h('input',{type:'number',inputMode:'decimal',min:0,step:'any',value:o.vis||''})),
-    I('gear','Attrezzatura ed esca',h('input',{value:o.gear||'',maxLength:120})),
+    visBox,
+    I('gear','Attrezzatura ed esca',h('input',{value:o.gear||'',maxLength:120,autocomplete:'off'})),qGear.box,
     !o.dips&&h('details',{open:!!(o.wn||o.wmax||o.wlong)},h('summary',{},'Dati dell’orologio, a mano'),h('div',{className:'two'},I('wn','Numero di tuffi',h('input',{type:'number',inputMode:'numeric',min:0,value:o.wn||''})),I('wmax','Profondità massima, m',h('input',{type:'number',inputMode:'decimal',min:0,step:'any',value:o.wmax||''}))),I('wlong','Tuffo più lungo, secondi',h('input',{type:'number',inputMode:'numeric',min:0,value:o.wlong||''}))),
     h('h2',{},'Catture'),list,h('button',{type:'button',onclick:()=>{addCatch();dirty=true}},'Aggiungi una cattura'),
     h('h2',{},'Foto'),ph,h('label',{},'Aggiungi foto',h('input',{type:'file',accept:'image/*',multiple:true,onchange:async e=>{const fs=[...e.target.files];e.target.value='';busy++;for(const f of fs){try{photos.push(await shrink(f));dirty=true}catch{toast('Una foto non si può leggere.')}}busy--;drawPh()}})),
@@ -348,10 +374,10 @@ async function pageUscita(id){
   const o=await trips.get(id);if(cur()!=='uscita')return;if(!o){location.hash='profilo';return}
   const w=L.checks(o),a=L.analyse(o.dips),T=(x,y,z)=>h('div',{},h('dt',{},x),h('dd',{},y,z&&h('small',{},z)));
   view.replaceChildren(...[h('p',{},h('a',{href:'#profilo'},'Le tue pescate')),o.photos?.length&&slides(o.photos.map((p,i)=>h('img',{src:p,alt:`Foto ${i+1} di ${o.photos.length}`}))),h('h1',{},longDay(o.date)),
-    h('p',{},[o.type==='sub'?'Subacquea':'Canna',spotOf(o.spot)?.n,o.place,o.start&&`${o.start}${o.end?' – '+o.end:''}`,dur(mins(o))].filter(Boolean).join(', ')),
+    h('p',{},[o.type==='sub'?'Subacquea':'Canna',tripSpot(o)?.n,o.place===tripSpot(o)?.n?null:o.place,o.start&&`${o.start}${o.end?' – '+o.end:''}`,dur(mins(o))].filter(Boolean).join(', ')),
     Array.isArray(o.pos)&&o.pos.every(Number.isFinite)&&h('p',{},mapLink(o.pos)),
     G.group()&&h('p',{className:'dim',id:'gst'},o.share?(o.sent===G.mark(o)?(o.only?'Il gruppo vede solo la foto.':'Condivisa con il gruppo.'):'Si caricherà nel gruppo appena possibile.'):'Non condivisa con il gruppo.'),
-    w.length&&h('div',{className:'ban'},h('h3',{},'Da controllare'),h('ul',{className:'plain'},w.map(x=>h('li',{},x)))),
+    w.length&&h('div',{className:'ban'},h('h3',{},abroad(tripSpot(o))?'Da controllare, secondo le regole italiane':'Da controllare'),h('ul',{className:'plain'},w.map(x=>h('li',{},x)))),
     h('h2',{},'Catture'),o.catches?.length?h('ul',{className:'plain'},o.catches.map(c=>h('li',{},`${c.n} ${c.sp}${+c.kg?`, ${L.num(+c.kg,2)} kg`:''}${+c.cm?`, ${L.num(+c.cm,0)} cm`:''}`))):h('p',{className:'dim'},'Nessuna cattura.'),o.target&&h('p',{},wantText(o)),
     o.sea&&h('section',{},h('h2',{},'Il mare all’inizio'),h('dl',{className:'tiles'},T('Onda',L.num(o.sea.wave)+' m',`periodo ${L.num(o.sea.period,0)} s`),T('Raffiche',L.num(o.sea.gust,0)+' nodi','da '+L.dir(o.sea.wdir)),T('Acqua',o.sea.temp==null?'–':L.num(o.sea.temp)+' °C'),T('Pressione',L.num(o.sea.press,0)+' hPa'),o.sea.fish!=null&&T('Pescosità stimata',o.sea.fish+' su 100'))),
     !a&&(o.wn||o.wmax||o.wlong)&&h('section',{},h('h2',{},'I tuffi'),h('dl',{className:'tiles'},o.wn&&T('Tuffi',o.wn),o.wmax&&T('Più profondo',L.num(+o.wmax)+' m'),o.wlong&&T('Più lungo',L.mmss(+o.wlong)))),
@@ -382,8 +408,8 @@ function pageRegole(){
   const ul=(...x)=>h('ul',{className:'plain'},x.map(y=>h('li',{},y))),spot=spotOf(st.spot);
   const y=scrollY,same=view.dataset.page==='regole';
   view.replaceChildren(h('h1',{},'Regole'),
-    ...chips(),boxVerifica(spot),
-    spot.ban?h('div',{className:'ban'},h('h3',{},'Zona con divieti fissi'),h('p',{style:'margin:0'},spot.ban)):loose(spot)?h('p',{},'Per questa zona non ho raccolto i divieti fissi: chiedili con la verifica.'):'',
+    ...chips(),boxVerifica(spot),abroad(spot)?h('div',{className:'ban'},h('h3',{},'Sei fuori dall’Italia'),h('p',{style:'margin:0'},`Le regole scritte qui sotto sono italiane e qui non valgono. Per ${spot.n} chiedile con la verifica: possono servire licenze o assicurazioni diverse. In tutta l’Unione europea il numero di emergenza è il `,h('a',{href:'tel:112'},'112'),'.')):'',
+    spot.ban?h('div',{className:'ban'},h('h3',{},'Zona con divieti fissi'),h('p',{style:'margin:0'},spot.ban)):loose(spot)&&!abroad(spot)?h('p',{},'Per questa zona non ho raccolto i divieti fissi: chiedili con la verifica.'):'',
     h('h2',{},'Dove controllare'),h('ul',{className:'plain'},FONTI.map(([n,u])=>h('li',{},A(u,n)))),h('h2',{},'Regole che valgono sempre'),h('p',{},'Un promemoria raccolto a dicembre 2026. Possono cambiare: in caso di dubbio contano le fonti ufficiali.'),h('h2',{},'Aree protette'),
     h('div',{className:'ban'},h('h3',{},'Cinque Terre'),ul('Pesca subacquea vietata in tutta l’Area Marina Protetta.','Con la canna serve l’autorizzazione. Chi non è residente può pescare solo da terra e solo in zona C.','Limite 2026 con autorizzazione: 2 kg a persona o 3 kg per barca. Per il 2027 controlla il nuovo disciplinare.','Per “residenti” si intende Riomaggiore, Vernazza, Monterosso e Levanto.'),h('p',{style:'margin-top:8px'},A('https://www.parconazionale5terre.it/pagina.php?id=334','Domande frequenti del Parco'))),
     h('div',{className:'ban'},h('h3',{},'Porto Venere, Palmaria, Tino e Tinetto'),ul('Nell’Area di Tutela Marina la pesca subacquea è vietata. Le deroghe sono solo per residenti nel Comune di Porto Venere, con autorizzazione e in un tratto preciso.','Con la canna: da terra solo sulla Palmaria, massimo due attrezzi e 2 kg a persona, con autorizzazione.','Vietati cernie, corvine, musdee e crostacei.'),h('p',{style:'margin-top:8px'},A('http://www.parconaturaleportovenere.it/wp-content/uploads/2016/08/Delibera-Regolamento-2013.pdf','Regolamento del 2013'),': verifica se è stato aggiornato.')),
@@ -403,7 +429,7 @@ const badPermits=()=>{const v=ls.get('permits',{}),t=L.day(now());return wanted(
 async function shareTrips(a){
   let who=ls.get('who');if(!who){who=uid();ls.set('who',who)}
   const keep=['id','date','start','end','type','spot','vis','gear','catches','sea','dips','wn','wmax','wlong'];
-  const list=a.map(o=>({...Object.fromEntries(keep.filter(k=>o[k]!=null&&o[k]!=='').map(k=>[k,o[k]])),at:(z=>z&&[z.lat,z.lon])(spotOf(o.spot))}));
+  const list=a.map(o=>({...Object.fromEntries(keep.filter(k=>o[k]!=null&&o[k]!=='').map(k=>[k,o[k]])),at:(z=>z&&[z.lat,z.lon])(tripSpot(o))}));
   await giveFile(new File([JSON.stringify({app:'deepfishing',kind:'uscite',v:1,who,trips:list})],`uscite-${who.slice(-4)}-${L.day(now())}.txt`,{type:'text/plain'}));
 }
 async function giveFile(f){
